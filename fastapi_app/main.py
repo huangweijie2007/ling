@@ -13,12 +13,15 @@ import uuid
 from datetime import date
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 
 import pymysql
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
+from starlette.concurrency import run_in_threadpool
 
 from server import (
+    AI_SESSIONS_COLS,
     AVATAR_TYPES,
     DARK_BGS,
     DEFAULT_DARK_BG,
@@ -36,10 +39,14 @@ from server import (
     UPLOAD_DIR,
     USERNAME_RE,
     app as flask_app,
+    ai_complete,
+    ai_config,
+    ai_config_payload,
     check_password_hash,
     clean_task,
     connect,
     ensure_user_settings,
+    finalize_session,
     hash_password,
     normalize_nav_hidden,
     normalize_nav_order,
@@ -48,6 +55,7 @@ from server import (
     quit_habit_json,
     quit_stats,
     record_daily_progress,
+    save_api_key,
     settings_payload,
     task_json,
 )
@@ -833,3 +841,311 @@ async def api_reminder_rules_put(request: Request):
             "timeOfDay": row["timeOfDay"],
         })
     return ok({"ok": True, "rules": out})
+
+
+# ---------------- ③-a AI 配置与会话管理（JSON，非 SSE） ----------------
+@app.get("/api/ai/config")
+async def api_ai_config_get(request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    return ok(ai_config_payload(uid))
+
+
+@app.put("/api/ai/config")
+async def api_ai_config_put(request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    body = await json_body(request)
+    clear_key = bool(body.get("clear"))
+    updates = {}
+    save_plain_key = None
+    if clear_key:
+        updates = {"ai_base": "", "ai_model": "", "ai_key": ""}
+    else:
+        if "base" in body:
+            base = str(body.get("base") or "").strip()
+            if base:
+                parsed = urlparse(base)
+                if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                    return fail(400, "Base URL 需以 http:// 或 https:// 开头")
+                if len(base) > 300:
+                    return fail(400, "Base URL 太长")
+            updates["ai_base"] = base.rstrip("/")
+        if "model" in body:
+            model = str(body.get("model") or "").strip()
+            if len(model) > 120:
+                return fail(400, "模型名称太长")
+            updates["ai_model"] = model
+        if "key" in body:
+            key = str(body.get("key") or "").strip()
+            if len(key) > 200:
+                return fail(400, "API Key 太长")
+            if key:
+                save_plain_key = key
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            if clear_key:
+                cur.execute(
+                    "DELETE FROM api_keys WHERE user_id = %s AND purpose = 'deepseek'",
+                    (uid,),
+                )
+            elif save_plain_key is not None:
+                save_api_key(uid, "deepseek", save_plain_key, cur=cur)
+            ensure_user_settings(cur, uid)
+            if updates:
+                columns = ", ".join("{} = %s".format(k) for k in updates)
+                cur.execute(
+                    "UPDATE user_settings SET {} WHERE user_id = %s".format(columns),
+                    tuple(updates.values()) + (uid,),
+                )
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        flask_app.logger.exception("[ai:config-put] %s", exc)
+        return fail(500, "保存模型配置失败")
+    finally:
+        conn.close()
+    return ok({"ok": True, "config": ai_config_payload(uid)})
+
+
+@app.post("/api/ai/test")
+async def api_ai_test(request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    body = await json_body(request)
+    stored = ai_config(uid)
+    base = str(body.get("base") or "").strip() or stored["base"]
+    model = str(body.get("model") or "").strip() or stored["model"]
+    key = str(body.get("key") or "").strip() or stored["key"]
+    if not key:
+        return fail(400, "请先填写 API Key")
+    if not base.startswith(("http://", "https://")):
+        return fail(400, "Base URL 需以 http:// 或 https:// 开头")
+    cfg = {"base": base.rstrip("/"), "model": model, "key": key}
+    started = time.time()
+    try:
+        reply = await run_in_threadpool(
+            ai_complete,
+            [
+                {"role": "system", "content": "你是一个连接测试接口，只回复 OK。"},
+                {"role": "user", "content": "ping"},
+            ],
+            cfg=cfg,
+            temperature=0,
+            timeout=25,
+            max_tokens=16,
+        )
+    except RuntimeError as exc:
+        return fail(502, str(exc))
+    return ok({
+        "ok": True,
+        "model": model,
+        "latency": int((time.time() - started) * 1000),
+        "reply": reply[:80],
+    })
+
+
+@app.post("/api/ai/session/end")
+async def api_ai_session_end(request: Request):
+    """显式结束会话：生成 L3 摘要 + L2 档案更新（L3 触发点之二）。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    body = await json_body(request)
+    session_id = str(body.get("sessionId") or "").strip()[:40]
+    if not session_id:
+        return fail(400, "缺少 sessionId")
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM ai_sessions WHERE id = %s AND user_id = %s LIMIT 1",
+                (session_id, uid),
+            )
+            if not cur.fetchone():
+                return fail(404, "会话不存在")
+        await run_in_threadpool(finalize_session, conn, uid, session_id)
+    finally:
+        conn.close()
+    return ok({"ok": True})
+
+
+@app.delete("/api/ai/sessions/{sid}")
+async def api_ai_session_delete(sid: str, request: Request):
+    """删除会话：先删 messages（FK 无 CASCADE），再删 session。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    sid = str(sid or "").strip()[:40]
+    if not sid:
+        return fail(400, "缺少会话 id")
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id FROM ai_sessions WHERE id = %s AND user_id = %s LIMIT 1",
+                (sid, uid),
+            )
+            if not cur.fetchone():
+                return fail(404, "会话不存在")
+            cur.execute(
+                "DELETE FROM ai_messages WHERE session_id = %s AND user_id = %s",
+                (sid, uid),
+            )
+            cur.execute(
+                "DELETE FROM ai_sessions WHERE id = %s AND user_id = %s",
+                (sid, uid),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    return ok({"ok": True, "id": sid})
+
+
+@app.put("/api/ai/sessions/{sid}")
+async def api_ai_session_rename(sid: str, request: Request):
+    """会话重命名（title），不允许空字符串。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    sid = str(sid or "").strip()[:40]
+    if not sid:
+        return fail(400, "缺少会话 id")
+    body = await json_body(request)
+    title = str(body.get("title") or "").strip()[:200]
+    if not title:
+        return fail(400, "标题不能为空")
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ai_sessions SET title = %s, updated_at = %s "
+                "WHERE id = %s AND user_id = %s",
+                (title, int(time.time() * 1000), sid, uid),
+            )
+            if cur.rowcount == 0:
+                return fail(404, "会话不存在")
+        conn.commit()
+    finally:
+        conn.close()
+    return ok({"ok": True, "id": sid, "title": title})
+
+
+@app.put("/api/ai/sessions/{sid}/reopen")
+async def api_ai_session_reopen(sid: str, request: Request):
+    """ended 会话续聊：status 回置 active。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    sid = str(sid or "").strip()[:40]
+    if not sid:
+        return fail(400, "缺少会话 id")
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE ai_sessions SET status = 'active', updated_at = %s "
+                "WHERE id = %s AND user_id = %s",
+                (int(time.time() * 1000), sid, uid),
+            )
+            if cur.rowcount == 0:
+                return fail(404, "会话不存在")
+            cur.execute(
+                "SELECT " + AI_SESSIONS_COLS + " FROM ai_sessions "
+                "WHERE id = %s AND user_id = %s LIMIT 1",
+                (sid, uid),
+            )
+            sess = cur.fetchone()
+    finally:
+        conn.close()
+    return ok({"ok": True, "session": sess})
+
+
+@app.get("/api/ai/sessions")
+async def api_ai_sessions_list(request: Request):
+    """会话列表：q 过滤 + before_id 游标 + limit≤50（默认 20）。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    q = str(request.query_params.get("q") or "").strip()[:60]
+    limit_raw = request.query_params.get("limit")
+    try:
+        limit = max(1, min(50, int(limit_raw)))
+    except (TypeError, ValueError):
+        limit = 20
+    before_id = str(request.query_params.get("before_id") or "").strip()[:40]
+    conn = connect()
+    firsts = {}
+    try:
+        with conn.cursor() as cur:
+            before_updated = None
+            if before_id:
+                cur.execute(
+                    "SELECT updated_at FROM ai_sessions WHERE id = %s AND user_id = %s LIMIT 1",
+                    (before_id, uid),
+                )
+                row = cur.fetchone()
+                before_updated = int(row["updated_at"]) if row else None
+            sql = "SELECT " + AI_SESSIONS_COLS + " FROM ai_sessions WHERE user_id = %s"
+            params = [uid]
+            if q:
+                sql += " AND title LIKE %s"
+                params.append("%" + q + "%")
+            if before_id and before_updated is not None:
+                sql += " AND (updated_at < %s OR (updated_at = %s AND id < %s))"
+                params.extend([before_updated, before_updated, before_id])
+            sql += " ORDER BY updated_at DESC, id DESC LIMIT %s"
+            params.append(limit + 1)
+            cur.execute(sql, tuple(params))
+            rows = cur.fetchall()
+            has_more = len(rows) > limit
+            if has_more:
+                rows = rows[:limit]
+            ids = [r["id"] for r in rows]
+            counts = {}
+            if ids:
+                ph = ",".join(["%s"] * len(ids))
+                cur.execute(
+                    "SELECT session_id, COUNT(*) AS n FROM ai_messages "
+                    "WHERE user_id = %s AND session_id IN (" + ph + ") "
+                    "GROUP BY session_id",
+                    (uid, *ids),
+                )
+                counts = {r["session_id"]: int(r["n"]) for r in cur.fetchall()}
+            empty_ids = [r["id"] for r in rows if not r["title"]]
+            if empty_ids:
+                ph = ",".join(["%s"] * len(empty_ids))
+                cur.execute(
+                    "SELECT session_id, content FROM ai_messages "
+                    "WHERE user_id = %s AND session_id IN (" + ph + ") "
+                    "AND role = 'user' ORDER BY session_id, id",
+                    (uid, *empty_ids),
+                )
+                seen = set()
+                for m in cur.fetchall():
+                    sid2 = m["session_id"]
+                    if sid2 in seen:
+                        continue
+                    seen.add(sid2)
+                    firsts[sid2] = re.sub(r"\s+", " ", str(m["content"] or "")).strip()[:30]
+    finally:
+        conn.close()
+    sessions = []
+    for r in rows:
+        title = str(r["title"] or "").strip() or firsts.get(r["id"], "")
+        sessions.append({
+            "id": r["id"],
+            "title": title or "新会话",
+            "status": r["status"],
+            "createdAt": r["created_at"],
+            "updatedAt": r["updated_at"],
+            "messageCount": counts.get(r["id"], 0),
+        })
+    resp = {"sessions": sessions, "hasMore": has_more}
+    if has_more:
+        resp["nextBeforeId"] = sessions[-1]["id"] if sessions else ""
+    return ok(resp)
