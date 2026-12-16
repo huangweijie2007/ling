@@ -1,0 +1,28 @@
+{
+	"contentrating" : "Everyone",
+	"description" : "动态制作-三葉漫剪",
+	"file" : "wallpaper.jpg",
+	"general" : 
+	{
+		"properties" : 
+		{
+			"schemecolor" : 
+			{
+				"order" : 0,
+				"text" : "ui_browse_properties_scheme_color",
+				"type" : "color",
+				"value" : "0.18431 0.36471 0.61569"
+			}
+		}
+	},
+	"preview" : "preview.jpg",
+	"ratingsex" : "none",
+	"ratingviolence" : "none",
+	"tags" : [ "Anime" ],
+	"title" : "山晚-三叶-三葉漫剪",
+	"type" : "image",
+	"version" : 1,
+	"visibility" : "public",
+	"workshopid" : "3272717573",
+	"workshopurl" : "steam://url/CommunityFilePage/3272717573"
+}

@@ -1,0 +1,924 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>凌时 · 学习 · 锻炼 · 阅读</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230d1215'/%3E%3Cellipse cx='16' cy='18' rx='9.2' ry='5.1' transform='rotate(-27 16 18)' fill='none' stroke='%23a8b8bd' stroke-opacity='.55' stroke-width='1.4'/%3E%3Cpath d='M12.3 20.4 20.2 8.8' stroke='%238fd8cf' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M15.4 8.4h4.9v4.9' fill='none' stroke='%238fd8cf' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" /></noscript>
+  <link rel="stylesheet" href="style.css?v=20261216" />
+</head>
+<body data-section="study">
+  <div class="atmosphere" aria-hidden="true">
+    <div class="atmosphere-image" id="bgImage"></div>
+    <canvas id="bg"></canvas>
+    <div class="atmosphere-veil"></div>
+    <div class="atmosphere-tint"></div>
+  </div>
+
+  <div class="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <rect width="32" height="32" rx="9" fill="#111619" />
+            <rect x="0.6" y="0.6" width="30.8" height="30.8" rx="8.4" stroke="rgba(255,255,255,0.14)" stroke-width="1.2" />
+            <ellipse cx="16" cy="18" rx="9.2" ry="5.1" transform="rotate(-27 16 18)" stroke="#a8b8bd" stroke-opacity="0.55" stroke-width="1.3" />
+            <path d="M12.3 20.4 20.2 8.8" stroke="#8fd8cf" stroke-width="2" stroke-linecap="round" />
+            <path d="M15.4 8.4h4.9v4.9" stroke="#8fd8cf" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </span>
+        <div class="brand-text">
+          <span class="brand-name">凌时</span>
+          <span class="brand-sub">自律 · 专注</span>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav" aria-label="板块导航">
+        <span class="nav-indicator" id="navIndicator" aria-hidden="true"></span>
+        <button class="nav-item is-active" type="button" data-section="study">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5Z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/></svg>
+          </span>
+          <span class="nav-label">学习</span>
+          <span class="nav-count" data-count="study">0</span>
+        </button>
+        <button class="nav-item" type="button" data-section="exercise">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5 17.5 17.5"/><path d="m21 21-1-1"/><path d="m3 3 1 1"/><path d="m18 22 4-4"/><path d="m2 6 4-4"/><path d="m3 10 7-7"/><path d="m14 21 7-7"/></svg>
+          </span>
+          <span class="nav-label">锻炼</span>
+          <span class="nav-count" data-count="exercise">0</span>
+        </button>
+        <button class="nav-item" type="button" data-section="reading">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2Z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7Z"/></svg>
+          </span>
+          <span class="nav-label">阅读</span>
+          <span class="nav-count" data-count="reading">0</span>
+        </button>
+        <button class="nav-item" type="button" data-section="calendar">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
+          </span>
+          <span class="nav-label">日历</span>
+        </button>
+        <button class="nav-item" type="button" data-section="quit">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v6c0 4.2 2.9 7.7 7 9 4.1-1.3 7-4.8 7-9V6Z"/><path d="m9 12 2 2 4-4"/></svg>
+          </span>
+          <span class="nav-label">坚持</span>
+        </button>
+        <button class="nav-item" type="button" data-section="assistant">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 13.6 7.4 18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6Z"/><path d="m18 15 .8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8Z"/></svg>
+          </span>
+          <span class="nav-label">AI 助手</span>
+        </button>
+      </nav>
+
+      <button class="account" id="accountBtn" type="button" aria-label="我的账号" title="我的账号">
+        <span class="account-avatar" id="sidebarAvatar">
+          <img id="sidebarAvatarImg" alt="头像" hidden />
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+        </span>
+        <span class="account-meta">
+          <span class="account-name" id="sidebarName">未登录</span>
+          <span class="account-hint">我的账号</span>
+        </span>
+      </button>
+
+    </aside>
+
+    <main class="main" id="main">
+      <div class="views" id="views">
+
+        <section class="view is-active" data-view="study">
+          <header class="view-header">
+            <span class="kicker">待办</span>
+            <h1 class="view-title">学习</h1>
+            <p class="view-sub">给每个学习计划定个目标，一点一点推进。</p>
+          </header>
+          <div class="view-body">
+            <div class="stats" data-stats="study"></div>
+
+            <div class="group-head">
+              <div class="group-head-main">
+                <span class="group-title">我的任务</span>
+                <button class="group-eye" type="button" data-eye-toggle="study" aria-pressed="false" aria-label="只看今天的任务" title="只看今天的任务"></button>
+              </div>
+              <span class="group-count" data-count-label="study">0 项</span>
+            </div>
+            <div class="list" data-list="study"></div>
+          </div>
+        </section>
+
+        <section class="view" data-view="exercise">
+          <header class="view-header">
+            <span class="kicker">待办</span>
+            <h1 class="view-title">锻炼</h1>
+            <p class="view-sub">把训练拆成能数得清的次数，每完成一次就离目标近一点。</p>
+          </header>
+          <div class="view-body">
+            <div class="stats" data-stats="exercise"></div>
+
+            <div class="group-head">
+              <div class="group-head-main">
+                <span class="group-title">我的任务</span>
+                <button class="group-eye" type="button" data-eye-toggle="exercise" aria-pressed="false" aria-label="只看今天的任务" title="只看今天的任务"></button>
+              </div>
+              <span class="group-count" data-count-label="exercise">0 项</span>
+            </div>
+            <div class="list" data-list="exercise"></div>
+          </div>
+        </section>
+
+        <section class="view" data-view="reading">
+          <header class="view-header">
+            <span class="kicker">待办</span>
+            <h1 class="view-title">阅读</h1>
+            <p class="view-sub">一本书一个目标，按页推进，读完那一刻会很有成就感。</p>
+          </header>
+          <div class="view-body">
+            <div class="stats" data-stats="reading"></div>
+
+            <div class="group-head">
+              <span class="group-title">我的任务</span>
+              <span class="group-count" data-count-label="reading">0 项</span>
+            </div>
+            <div class="list" data-list="reading"></div>
+          </div>
+        </section>
+
+        <section class="view" data-view="calendar">
+          <header class="view-header">
+            <span class="kicker">日程</span>
+            <h1 class="view-title">日历</h1>
+            <p class="view-sub">把每天要做的事摊在月历上，上下滑动就能翻月。</p>
+          </header>
+          <div class="view-body">
+            <div class="cal" id="calCard">
+              <div class="cal-head">
+                <div class="cal-month" aria-live="polite"><span id="calYear">2026</span><span class="cal-slash">/</span><span id="calMonth">11</span></div>
+                <button class="cal-today" id="calTodayBtn" type="button">回到今天</button>
+              </div>
+              <div class="cal-weekdays" aria-hidden="true">
+                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              </div>
+              <div class="cal-stage" id="calStage">
+                <div class="cal-grid" id="calGrid"></div>
+              </div>
+              <p class="cal-hint">上下滑动切换上一个月 / 下一个月</p>
+            </div>
+
+            <div class="group-head">
+              <span class="group-title" id="calDayTitle">今天</span>
+              <span class="group-count" id="calDayCount">0 项</span>
+            </div>
+            <div class="cal-day" id="calDayList"></div>
+          </div>
+        </section>
+
+        <section class="view" data-view="quit">
+          <header class="view-header">
+            <span class="kicker">坚持</span>
+            <h1 class="view-title">坚持</h1>
+            <p class="view-sub">戒掉一个坏习惯，从按开始的那一秒算起。</p>
+          </header>
+          <div class="view-body">
+            <div class="stats quit-stats" id="quitStats"></div>
+            <div class="group-head">
+              <span class="group-title">正在戒掉</span>
+              <span class="group-count" id="quitCount">0 个</span>
+            </div>
+            <div class="list" id="quitList" data-list="quit"></div>
+          </div>
+        </section>
+
+        <section class="view" data-view="assistant">
+          <header class="view-header">
+            <span class="kicker">教练</span>
+            <h1 class="view-title">AI 助手</h1>
+            <p class="view-sub">聊聊目标、复盘进度，也能直接帮你建任务、改任务。涉及任务状态的问题会先查真实数据再回答。</p>
+          </header>
+          <div class="view-body">
+            <div class="assistant">
+              <div class="assistant-topbar">
+                <div class="assistant-sessions" id="assistantSessionsWrap">
+                  <button class="assistant-op" id="assistantSessionsBtn" type="button"
+                    aria-haspopup="true" aria-expanded="false" aria-controls="assistantSessionsPanel">会话历史</button>
+                  <div class="assistant-sessions-panel" id="assistantSessionsPanel" hidden>
+                    <div class="assistant-sessions-head">
+                      <span class="assistant-sessions-title"><span class="assistant-sessions-dot" aria-hidden="true"></span>会话记录</span>
+                      <span class="assistant-sessions-count" id="assistantSessionsCount"></span>
+                    </div>
+                    <input type="search" class="assistant-sessions-search" id="assistantSessionsSearch"
+                           placeholder="搜索会话标题…" aria-label="搜索会话标题" />
+                    <div class="assistant-sessions-list" id="assistantSessionsList" role="listbox" aria-label="历史会话"></div>
+                  </div>
+                </div>
+                <div class="assistant-ops">
+                  <button class="assistant-op" id="assistantTodayPlan" type="button"
+                    aria-haspopup="true" aria-expanded="false" aria-controls="assistantPlanPanel">今日计划</button>
+                  <button class="assistant-op" id="assistantWeekly" type="button">本周画像</button>
+                  <button class="assistant-op" id="assistantMonthly" type="button">本月画像</button>
+                  <button class="assistant-op" id="assistantEnd" type="button">结束会话</button>
+                  <button class="assistant-op" id="assistantNew" type="button">新会话</button>
+                </div>
+              </div>
+              <div class="assistant-messages" id="assistantMessages" aria-live="polite"></div>
+              <div class="assistant-plan-panel" id="assistantPlanPanel" hidden>
+                <div class="assistant-plan-head">
+                  <span class="assistant-plan-title">今日计划 · <span id="assistantPlanDate"></span></span>
+                  <button class="assistant-plan-close" type="button" id="assistantPlanClose" aria-label="关闭计划面板">✕</button>
+                </div>
+                <div class="assistant-plan-body" id="assistantPlanBody">加载中…</div>
+              </div>
+              <div class="assistant-chips" id="assistantChips" role="group" aria-label="试试这样问">
+                <button class="assistant-chip" type="button" data-assistant-prompt="我今天有哪些学习任务？">今日任务</button>
+                <button class="assistant-chip" type="button" data-assistant-prompt="帮我创建一个阅读任务：每天 20 页，从明天开始">新建阅读任务</button>
+                <button class="assistant-chip" type="button" data-assistant-prompt="帮我创建一个每天背 30 个单词的学习任务，坚持 21 天">新建学习任务</button>
+                <button class="assistant-chip" type="button" data-assistant-prompt="我这周完成得怎么样？">本周复盘</button>
+              </div>
+              <div class="assistant-img-preview" id="assistantImgPreview" hidden>
+                <img class="assistant-img-thumb" id="assistantImgThumb" alt="待发送的图片" />
+                <button class="assistant-img-remove" id="assistantImgRemove" type="button"
+                  aria-label="移除图片" title="移除图片">✕</button>
+              </div>
+              <form class="assistant-compose" id="assistantForm">
+                <input type="file" id="assistantImgInput" accept="image/jpeg,image/png,image/webp" hidden />
+                <textarea class="assistant-input" id="assistantInput" rows="1" maxlength="2000"
+                  placeholder="例如：把背单词任务改成每天 40 个，然后切到暗色主题"></textarea>
+                <button class="assistant-img-btn" id="assistantImgBtn" type="button"
+                  aria-label="选择图片" title="选择图片">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 17.2l4.7-4.3a2 2 0 0 1 2.7 0L20 19"/></svg>
+                </button>
+                <button class="voice-mic assistant-mic" id="assistantMic" type="button"
+                  aria-label="语音输入" aria-pressed="false" title="语音输入">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></svg>
+                </button>
+                <button class="btn-primary assistant-send" id="assistantSend" type="submit">发送</button>
+              </form>
+              <p class="assistant-hint" id="assistantHint" hidden></p>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" data-view="settings">
+          <header class="view-header">
+            <h1 class="view-title">设置</h1>
+            <p class="view-sub">导航顺序与背景会跟随账号保存，换设备登录也能保持。</p>
+          </header>
+          <div class="view-body">
+            <div class="settings-menu" id="settingsMenu">
+              <button class="settings-row" type="button" data-settings-open="nav">
+                <span class="settings-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>
+                </span>
+                <span class="settings-text">
+                  <span class="settings-name">导航栏调整</span>
+                  <span class="settings-desc">拖动排序，隐藏不常用的板块；第一项为默认打开的页面</span>
+                </span>
+                <span class="settings-now" id="settingsNavNow">6 项可见</span>
+                <span class="settings-arrow" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                </span>
+              </button>
+              <button class="settings-row" type="button" data-settings-open="bg">
+                <span class="settings-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="m21 15-5-5L5 21"/></svg>
+                </span>
+                <span class="settings-text">
+                  <span class="settings-name">背景</span>
+                  <span class="settings-desc">亮暗模式与页面背景</span>
+                </span>
+                <span class="settings-now" id="settingsBgNow">暗调</span>
+                <span class="settings-arrow" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                </span>
+              </button>
+              <button class="settings-row" type="button" data-settings-open="ai">
+                <span class="settings-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"/><path d="M12 18v3"/><path d="M3 12h3"/><path d="M18 12h3"/><rect x="7" y="7" width="10" height="10" rx="3"/></svg>
+                </span>
+                <span class="settings-text">
+                  <span class="settings-name">AI 助手模型</span>
+                  <span class="settings-desc">配置自己的大模型；未配置时使用豆包免费模型</span>
+                </span>
+                <span class="settings-now" id="settingsAiNow">默认 · 豆包</span>
+                <span class="settings-arrow" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                </span>
+              </button>
+              <button class="settings-row" type="button" data-settings-open="remind">
+                <span class="settings-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2a6 6 0 0 0-6 6c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                </span>
+                <span class="settings-text">
+                  <span class="settings-name">提醒规则</span>
+                  <span class="settings-desc">cron 触达的各类站内提醒开关与参数</span>
+                </span>
+                <span class="settings-now" id="settingsRemindNow">4 项</span>
+                <span class="settings-arrow" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                </span>
+              </button>
+            </div>
+
+            <div class="settings-panel" id="settingsNavPanel" hidden>
+              <button class="settings-back" type="button" data-settings-back>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                返回设置
+              </button>
+              <div class="group-head">
+                <span class="group-title">导航栏</span>
+                <span class="group-count">长按拖动排序 · 点眼睛隐藏/显示</span>
+              </div>
+              <div class="nav-order" id="navOrderList"></div>
+            </div>
+
+            <div class="settings-panel" id="settingsBgPanel" hidden>
+              <button class="settings-back" type="button" data-settings-back>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                返回设置
+              </button>
+              <div class="theme-switch" role="group" aria-label="主题">
+                <button type="button" data-theme-set="dark">暗</button>
+                <button type="button" data-theme-set="light">亮</button>
+              </div>
+              <div class="bg-upload">
+                <span class="bg-upload-copy">
+                  <span class="bg-upload-title">自定义背景</span>
+                  <span class="bg-upload-desc">上传一张图片，自动压缩并保存到账号</span>
+                </span>
+                <input type="file" id="bgUploadInput" accept="image/*" hidden />
+                <button class="bg-upload-btn" id="bgUploadBtn" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+                  上传背景
+                </button>
+              </div>
+              <div class="group-head">
+                <span class="group-title" id="bgGroupTitle">背景 · 暗调</span>
+                <span class="group-count">选中即生效，保存到账号</span>
+              </div>
+              <div class="bg-grid" id="bgGrid"></div>
+            </div>
+
+            <div class="settings-panel" id="settingsAiPanel" hidden>
+              <button class="settings-back" type="button" data-settings-back>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                返回设置
+              </button>
+              <div class="group-head">
+                <span class="group-title">模型服务</span>
+                <span class="group-count">兼容 OpenAI 接口，Key 加密保存，仅对本账号生效</span>
+              </div>
+              <div class="ai-providers" id="aiProviders" role="group" aria-label="选择模型服务商"></div>
+              <div class="ai-form">
+                <label class="ai-field">
+                  <span class="ai-field-label">Base URL</span>
+                  <input class="ai-input" id="aiBase" type="url" autocomplete="off" spellcheck="false"
+                    placeholder="https://ark.cn-beijing.volces.com/api/v3" />
+                </label>
+                <label class="ai-field">
+                  <span class="ai-field-label">模型名称</span>
+                  <input class="ai-input" id="aiModel" type="text" autocomplete="off" spellcheck="false"
+                    placeholder="doubao-seed-1-6-flash-250715" />
+                </label>
+                <label class="ai-field">
+                  <span class="ai-field-label">API Key</span>
+                  <span class="ai-key-wrap">
+                    <input class="ai-input" id="aiKey" type="password" autocomplete="new-password" spellcheck="false"
+                      placeholder="填写你的 API Key" />
+                    <button class="ai-key-eye" id="aiKeyEye" type="button" aria-label="显示 API Key" aria-pressed="false">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    </button>
+                  </span>
+                </label>
+                <a class="ai-key-link" id="aiKeyLink" href="#" target="_blank" rel="noopener noreferrer" hidden>
+                  <span id="aiKeyLinkText">获取 API Key</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M9 7h8v8"/></svg>
+                </a>
+              </div>
+              <p class="ai-status" id="aiStatus" aria-live="polite"></p>
+              <div class="ai-actions">
+                <button class="btn-ghost" id="aiTestBtn" type="button">测试连接</button>
+                <button class="btn-primary" id="aiSaveBtn" type="button">保存配置</button>
+              </div>
+              <button class="ai-clear" id="aiClearBtn" type="button">清除我的配置，改用默认模型</button>
+            </div>
+
+            <div class="settings-panel" id="settingsRemindPanel" hidden>
+              <button class="settings-back" type="button" data-settings-back>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                返回设置
+              </button>
+              <div class="group-head">
+                <span class="group-title">提醒规则</span>
+                <span class="group-count">cron 每天定时检查，关闭即不再触达</span>
+              </div>
+              <div class="remind-rules" id="remindRulesList" role="list"></div>
+              <p class="remind-tip">cron 内置默认：未配置的规则启用开启状态；临近到期默认 3 天；未打卡汇总默认 21:00。</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="view" data-view="account">
+          <header class="view-header account-header">
+            <button class="settings-back account-back" id="accountBack" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+              返回
+            </button>
+            <div class="account-header-main">
+              <span class="kicker">账号</span>
+              <h1 class="view-title">我的账号</h1>
+              <p class="view-sub">累计天数与征程进度会跟随这个账号一起保存。</p>
+            </div>
+            <button class="account-settings-fab" id="settingsBtn" type="button" aria-label="设置" title="设置">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+            </button>
+          </header>
+          <div class="view-body account-body">
+            <div class="account-identity">
+              <span class="account-avatar account-avatar-lg" id="accountAvatarLg">
+                <img id="accountAvatarImg" alt="头像" hidden />
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+              </span>
+              <div class="account-identity-meta">
+                <strong id="accountUsername">未登录</strong>
+                <span>头像会显示在侧栏左下角</span>
+              </div>
+              <div class="account-identity-actions">
+                <input type="file" id="avatarInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+                <button class="btn-ghost account-upload" id="avatarPickBtn" type="button">上传新头像</button>
+                <button class="btn-ghost account-logout" id="logoutBtn" type="button">退出登录</button>
+              </div>
+            </div>
+            <p class="auth-error" id="avatarError" role="alert" hidden></p>
+
+            <div class="stats account-stats">
+              <button class="stat stat-action" type="button" data-checkin="study" aria-haspopup="dialog" aria-label="查看学习打卡日历">
+                <span class="stat-label">累计学习</span>
+                <span class="stat-value"><span id="acctStudyDays">0</span><span class="unit">天</span></span>
+                <span class="stat-delta">有学习打卡的天数</span>
+                <span class="stat-cal" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
+                </span>
+              </button>
+              <button class="stat stat-action" type="button" data-checkin="exercise" aria-haspopup="dialog" aria-label="查看锻炼打卡日历">
+                <span class="stat-label">累计锻炼</span>
+                <span class="stat-value"><span id="acctExerciseDays">0</span><span class="unit">天</span></span>
+                <span class="stat-delta">有训练记录的天数</span>
+                <span class="stat-cal" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
+                </span>
+              </button>
+              <button class="stat stat-action" type="button" data-checkin="study" aria-haspopup="dialog" aria-label="查看学习打卡日历">
+                <span class="stat-label">连续学习</span>
+                <span class="stat-value"><span id="acctStudyStreak">0</span><span class="unit">天</span></span>
+                <span class="stat-delta">每天完成学习任务才累计</span>
+                <span class="stat-cal" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
+                </span>
+              </button>
+              <button class="stat stat-action" type="button" data-checkin="exercise" aria-haspopup="dialog" aria-label="查看锻炼打卡日历">
+                <span class="stat-label">连续锻炼</span>
+                <span class="stat-value"><span id="acctExerciseStreak">0</span><span class="unit">天</span></span>
+                <span class="stat-delta">每天完成锻炼任务才累计</span>
+                <span class="stat-cal" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
+                </span>
+              </button>
+            </div>
+
+            <button class="account-journey" type="button" id="acctJourneyBox" aria-haspopup="dialog">
+              <span class="account-journey-kicker">凌时征程</span>
+              <strong class="account-journey-text" id="acctJourney">征程第 <span class="num">1</span> 天，实力持续上涨</strong>
+              <span class="account-journey-go" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
+              </span>
+            </button>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <div class="auth" id="authScreen" hidden>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <rect width="32" height="32" rx="9" fill="#111619" />
+            <rect x="0.6" y="0.6" width="30.8" height="30.8" rx="8.4" stroke="rgba(255,255,255,0.14)" stroke-width="1.2" />
+            <ellipse cx="16" cy="18" rx="9.2" ry="5.1" transform="rotate(-27 16 18)" stroke="#a8b8bd" stroke-opacity="0.55" stroke-width="1.3" />
+            <path d="M12.3 20.4 20.2 8.8" stroke="#8fd8cf" stroke-width="2" stroke-linecap="round" />
+            <path d="M15.4 8.4h4.9v4.9" stroke="#8fd8cf" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </span>
+        <span class="auth-brand-name">凌时</span>
+      </div>
+      <h1 class="auth-title" id="authTitle">登录</h1>
+      <p class="auth-sub" id="authSub">继续你的学习、锻炼与阅读记录</p>
+
+      <div class="auth-tabs" role="tablist" aria-label="登录或注册">
+        <button class="auth-tab is-active" type="button" role="tab" aria-selected="true" data-auth-tab="login">登录</button>
+        <button class="auth-tab" type="button" role="tab" aria-selected="false" data-auth-tab="register">注册</button>
+      </div>
+
+      <form class="auth-form" id="authForm" novalidate>
+        <label class="field">
+          <span class="field-label">用户名</span>
+          <input name="username" type="text" autocomplete="username" placeholder="3 到 24 位" maxlength="32" required />
+        </label>
+        <label class="field">
+          <span class="field-label">密码</span>
+          <input name="password" type="password" autocomplete="current-password" placeholder="至少 6 位" maxlength="64" required />
+        </label>
+        <label class="field" id="confirmField" hidden>
+          <span class="field-label">确认密码</span>
+          <input name="confirmPassword" type="password" autocomplete="new-password" placeholder="再输入一次密码" maxlength="64" />
+        </label>
+        <p class="auth-error" id="authError" role="alert" hidden></p>
+        <button class="btn-primary auth-submit" id="authSubmit" type="submit">登录</button>
+      </form>
+
+      <p class="auth-switch">
+        <span id="authSwitchText">还没有账号</span>
+        <button class="auth-link" id="authSwitch" type="button">去注册</button>
+      </p>
+    </div>
+  </div>
+
+  <div class="modal" id="quitModal" hidden>
+    <div class="modal-backdrop" data-quit-close="1"></div>
+    <form class="modal-card quit-form" id="quitForm">
+      <header class="sheet-head">
+        <button class="sheet-icon" type="button" data-quit-close="1" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <div class="sheet-heading">
+          <span class="sheet-kicker">坚持</span>
+          <h2 class="sheet-title">添加要戒掉的习惯</h2>
+        </div>
+        <button class="sheet-icon sheet-icon--accent" type="submit" aria-label="保存" title="保存">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+        </button>
+      </header>
+      <div class="sheet-body quit-body">
+        <div class="sheet-group">
+          <label class="sheet-field">
+            <input class="sheet-field-input" name="quitTitle" type="text" maxlength="40" placeholder="要戒掉的坏习惯，例如 熬夜刷手机" required />
+          </label>
+        </div>
+        <div class="sheet-group">
+          <div class="sheet-row">
+            <span class="sheet-label">目标坚持</span>
+            <span class="sheet-value">
+              <div class="quit-mode" id="quitMode" role="group" aria-label="目标坚持方式">
+                <button class="quit-mode-opt is-active" type="button" data-mode="days" aria-pressed="true">按天数</button>
+                <button class="quit-mode-opt" type="button" data-mode="forever" aria-pressed="false">一直坚持</button>
+              </div>
+            </span>
+          </div>
+          <div class="sheet-row" id="quitDaysRow">
+            <span class="sheet-label">坚持天数</span>
+            <span class="sheet-value">
+              <div class="quit-stepper">
+                <button class="quit-step" id="quitDaysMinus" type="button" aria-label="减少一天">−</button>
+                <span class="quit-days-box">
+                  <input class="quit-days-input" name="quitDays" type="number" min="1" max="3650" value="21" inputmode="numeric" aria-label="目标坚持天数" />
+                  <em>天</em>
+                </span>
+                <button class="quit-step" id="quitDaysPlus" type="button" aria-label="增加一天">+</button>
+              </div>
+            </span>
+          </div>
+          <div class="sheet-row quit-forever-row is-hidden" id="quitForeverRow">
+            <span class="quit-forever-note">不设终点，直到你主动结束</span>
+          </div>
+        </div>
+        <p class="quit-hint">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          开始后从此刻持续计时，关闭网页也会继续累计
+        </p>
+      </div>
+      <footer class="sheet-foot quit-foot">
+        <button class="btn-ghost" type="button" data-quit-close="1">取消</button>
+        <button class="btn-primary" type="submit">开始坚持</button>
+      </footer>
+    </form>
+  </div>
+
+  <div class="modal" id="quitFailModal" hidden>
+    <div class="modal-backdrop" data-quitfail-close="1"></div>
+    <div class="modal-card quit-fail-card">
+      <header class="sheet-head">
+        <button class="sheet-icon" type="button" data-quitfail-close="1" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <div class="sheet-heading">
+          <span class="sheet-kicker">失败记录</span>
+          <h2 class="sheet-title">没能坚持住的时刻</h2>
+        </div>
+        <span class="sheet-icon" aria-hidden="true"></span>
+      </header>
+      <div class="sheet-body">
+        <div class="quit-fail-list" id="quitFailList"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="quitDoneModal" hidden>
+    <div class="modal-backdrop" data-quitdone-close="1"></div>
+    <div class="modal-card quit-fail-card">
+      <header class="sheet-head">
+        <button class="sheet-icon" type="button" data-quitdone-close="1" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <div class="sheet-heading">
+          <span class="sheet-kicker">达成目标</span>
+          <h2 class="sheet-title">坚持到目标的习惯</h2>
+        </div>
+        <span class="sheet-icon" aria-hidden="true"></span>
+      </header>
+      <div class="sheet-body">
+        <div class="quit-fail-list" id="quitDoneList"></div>
+      </div>
+    </div>
+  </div>
+
+  <button class="btn-addtask" id="addTaskBtn" type="button" aria-label="添加任务" title="添加任务">
+    <span class="btn-addtask-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8"/><path d="M8 12h8"/></svg>
+    </span>
+    <span class="btn-addtask-label">添加任务</span>
+  </button>
+
+  <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false" aria-label="切换到亮色主题" title="切换到亮色主题">
+    <span class="theme-glyph" aria-hidden="true">
+      <span class="theme-face theme-face-moon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </span>
+      <span class="theme-face theme-face-sun">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+      </span>
+    </span>
+  </button>
+
+  <div class="modal modal--sheet" id="taskModal" hidden>
+    <div class="modal-backdrop" data-close="1"></div>
+    <form class="modal-card sheet" id="taskForm" autocomplete="off" novalidate>
+      <span class="sheet-grab" aria-hidden="true"></span>
+      <header class="sheet-head">
+        <button class="sheet-icon" type="button" data-close="1" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+        <div class="sheet-heading">
+          <span class="sheet-kicker" id="modalKicker">新建</span>
+          <h2 class="sheet-title" id="modalTitle">添加任务</h2>
+        </div>
+        <button class="sheet-icon sheet-icon--accent" id="taskSubmitBtn" type="submit" aria-label="保存任务" title="保存任务">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>
+        </button>
+      </header>
+      <div class="sheet-body">
+        <div class="sheet-group">
+          <label class="sheet-field">
+            <input class="sheet-field-input" name="title" type="text" placeholder="任务名称" required />
+          </label>
+          <label class="sheet-field is-hidden" id="urlField">
+            <input class="sheet-field-input" name="url" type="text" inputmode="url" placeholder="网课网址（选填）" />
+          </label>
+        </div>
+
+        <div class="sheet-group">
+          <label class="sheet-row">
+            <span class="sheet-label" id="daysLabel">目标坚持多少天</span>
+            <span class="sheet-value">
+              <input class="sheet-input" name="days" type="number" min="1" max="9999" placeholder="未设置" required />
+              <span class="sheet-unit" id="daysUnit">天</span>
+              <span class="sheet-unit-toggle" id="daysUnitPick" role="group" aria-label="计量单位" hidden>
+                <button class="sheet-unit-opt is-active" type="button" data-unit="day" aria-pressed="true">天</button>
+                <button class="sheet-unit-opt" type="button" data-unit="times" aria-pressed="false">次</button>
+              </span>
+            </span>
+          </label>
+          <label class="sheet-row" id="perDayField">
+            <span class="sheet-label">每天完成多少次</span>
+            <span class="sheet-value">
+              <input class="sheet-input" name="perDay" type="number" min="1" max="100" value="1" />
+              <span class="sheet-unit">次</span>
+            </span>
+          </label>
+          <label class="sheet-row" id="minutesField">
+            <span class="sheet-label" id="minutesLabel">每天完成多少时间</span>
+            <span class="sheet-value">
+              <input class="sheet-input" name="minutes" type="number" min="1" max="1440" value="30" required />
+              <span class="sheet-unit">分钟</span>
+            </span>
+          </label>
+        </div>
+
+        <div class="sheet-group" id="stepGroup">
+          <div class="sheet-row sheet-row--stack">
+            <span class="sheet-label">子步骤（最多 50 条）</span>
+            <div class="step-editor" id="stepList"></div>
+            <button class="step-add" type="button" id="stepAddBtn">＋ 添加步骤</button>
+          </div>
+        </div>
+
+        <div class="sheet-group sheet-group--dates" id="dateGroup">
+          <button class="sheet-row sheet-date-toggle" type="button" id="dateToggle" aria-expanded="false" aria-controls="dateBody">
+            <span class="sheet-label">日程安排</span>
+            <span class="sheet-value">
+              <span class="sheet-date-sum" id="dateSummary">今天</span>
+              <span class="sheet-date-caret" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </span>
+          </button>
+          <div class="sheet-date-body" id="dateBody" hidden>
+            <label class="sheet-row">
+              <span class="sheet-label">开始时间</span>
+              <span class="sheet-value">
+                <input type="hidden" name="startDate" />
+                <button class="sheet-date-btn" type="button" data-date-field="startDate">
+                  <span class="sheet-date-label" data-date-label="startDate">选择日期</span>
+                  <span class="sheet-date-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
+                  </span>
+                </button>
+              </span>
+            </label>
+            <label class="sheet-row">
+              <span class="sheet-label">结束时间</span>
+              <span class="sheet-value">
+                <input type="hidden" name="endDate" />
+                <button class="sheet-date-btn" type="button" data-date-field="endDate">
+                  <span class="sheet-date-label" data-date-label="endDate">选择日期</span>
+                  <span class="sheet-date-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
+                  </span>
+                </button>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="sheet-group" id="sectField">
+          <div class="sheet-row sheet-row--stack">
+            <span class="sheet-label">所属板块</span>
+            <div class="sheet-seg" role="radiogroup" aria-label="所属板块">
+              <button type="button" class="sect-opt is-active" data-sect="study" role="radio" aria-checked="true">学习</button>
+              <button type="button" class="sect-opt" data-sect="exercise" role="radio" aria-checked="false">锻炼</button>
+              <button type="button" class="sect-opt" data-sect="reading" role="radio" aria-checked="false">阅读</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="sheet-group" id="modeField">
+          <div class="sheet-row sheet-row--stack">
+            <span class="sheet-label">计时方式</span>
+            <div class="mode-pick" role="radiogroup" aria-label="计时方式">
+              <button type="button" class="mode-opt is-active" data-mode="countup" role="radio" aria-checked="true">
+                <span class="mode-name">正向计时</span>
+                <span class="mode-desc">从 0 开始累计</span>
+              </button>
+              <button type="button" class="mode-opt" data-mode="countdown" role="radio" aria-checked="false">
+                <span class="mode-name">倒计时</span>
+                <span class="mode-desc">从目标时间倒数</span>
+              </button>
+              <button type="button" class="mode-opt" data-mode="none" role="radio" aria-checked="false">
+                <span class="mode-name">不计时</span>
+                <span class="mode-desc">只记录完成次数</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <footer class="sheet-foot">
+        <button class="btn-ghost" type="button" data-close="1">取消</button>
+        <button class="btn-primary" id="sheetSubmitBtn" type="submit">创建任务</button>
+      </footer>
+    </form>
+  </div>
+
+  <div class="modal" id="checkinModal" hidden>
+    <div class="modal-backdrop" data-close="1"></div>
+    <section class="modal-card checkin-card" role="dialog" aria-modal="true" aria-labelledby="checkinTitle">
+      <header class="checkin-head">
+        <div class="checkin-heading">
+          <span class="checkin-kicker">打卡记录</span>
+          <h2 class="checkin-title" id="checkinTitle">征程足迹</h2>
+        </div>
+        <button class="modal-close" type="button" data-close="1" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </header>
+      <div class="checkin-monthbar">
+        <button class="checkin-nav" id="checkinPrev" type="button" aria-label="上个月">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+        </button>
+        <span class="checkin-month" id="checkinMonthLabel">2026 年 11 月</span>
+        <button class="checkin-nav" id="checkinNext" type="button" aria-label="下个月">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+      </div>
+      <div class="checkin-week" aria-hidden="true">
+        <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+      </div>
+      <div class="checkin-grid" id="checkinGrid"></div>
+      <p class="checkin-hint" id="checkinHint">当天有学习、锻炼或阅读记录会显示 ✓</p>
+    </section>
+  </div>
+
+  <div class="modal" id="timerModal" hidden>
+    <div class="modal-backdrop" data-timer-close="1"></div>
+    <div class="timer-card" role="dialog" aria-modal="true" aria-label="任务计时器">
+      <button class="modal-close" type="button" data-timer-close="1" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+      <div class="timer-kicker" id="timerKicker">正向计时</div>
+      <div class="timer-phase" id="timerPhase">专注</div>
+      <h2 class="timer-title" id="timerTitle">任务名称</h2>
+      <div class="timer-clock" id="timerClock">30:00</div>
+      <div class="timer-round" id="timerRound">第 1 / 4 轮</div>
+      <div class="timer-actions">
+        <button class="btn-timer-cancel" type="button" data-timer-close="1">结束</button>
+        <button class="btn-timer-skip" id="timerSkipBtn" type="button" hidden>跳过休息</button>
+        <button class="btn-timer-toggle" id="timerToggleBtn" type="button">暂停</button>
+      </div>
+      <div class="timer-settings">
+        <label>专注<input id="tmWork" type="number" min="1" max="180" value="25" /><span>分</span></label>
+        <label>短休<input id="tmShort" type="number" min="1" max="60" value="5" /><span>分</span></label>
+        <label>长休<input id="tmLong" type="number" min="1" max="120" value="15" /><span>分</span></label>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="confirmModal" hidden>
+    <div class="modal-backdrop" data-confirm-close="1"></div>
+    <div class="modal-card confirm-card" role="alertdialog" aria-modal="true"
+         aria-labelledby="confirmTitle" aria-describedby="confirmText">
+      <span class="confirm-icon" id="confirmIcon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+      </span>
+      <h2 class="confirm-title" id="confirmTitle">确认操作？</h2>
+      <p class="confirm-text" id="confirmText">此操作无法撤销。</p>
+      <div class="confirm-actions">
+        <button class="confirm-btn" type="button" id="confirmCancel" data-confirm-close="1">取消</button>
+        <button class="confirm-btn confirm-btn-danger" type="button" id="confirmOk">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal dp-modal" id="datePickerModal" hidden>
+    <div class="modal-backdrop" data-dp-close="1"></div>
+    <div class="modal-card sheet dp-card" role="dialog" aria-modal="true" aria-labelledby="dpTitle">
+      <header class="sheet-head">
+        <button class="sheet-icon" type="button" data-dp-close="1" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <div class="sheet-heading">
+          <span class="sheet-kicker">选择日期</span>
+          <h2 class="sheet-title" id="dpTitle">开始时间</h2>
+        </div>
+        <span class="sheet-icon" aria-hidden="true"></span>
+      </header>
+      <div class="dp-bar">
+        <button class="dp-arrow" type="button" id="dpPrev" aria-label="上个月">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>
+        </button>
+        <div class="dp-month" aria-live="polite">
+          <span class="num" id="dpYear">2026</span><span class="dp-slash">/</span><span class="num" id="dpMonth">11</span>
+        </div>
+        <button class="dp-arrow" type="button" id="dpNext" aria-label="下个月">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+      </div>
+      <div class="dp-weekdays" aria-hidden="true">
+        <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+      </div>
+      <div class="dp-viewport" id="dpViewport">
+        <div class="dp-track" id="dpTrack">
+          <div class="dp-pane" data-offset="-1"></div>
+          <div class="dp-pane" data-offset="0"></div>
+          <div class="dp-pane" data-offset="1"></div>
+        </div>
+      </div>
+      <div class="dp-foot">
+        <button class="dp-today" type="button" id="dpToday">回到今天</button>
+        <span class="dp-hint">上下滑动切换月份</span>
+      </div>
+    </div>
+  </div>
+
+  <script src="auth.js?v=20261212"></script>
+  <script src="app.js?v=20261216"></script>
+</body>
+</html>
