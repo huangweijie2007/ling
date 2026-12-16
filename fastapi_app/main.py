@@ -63,6 +63,7 @@ from .core.logic import (
     ai_complete,
     ai_config,
     ai_config_payload,
+    ai_chat_stream,
     assistant_context,
     build_user_content,
     check_password_hash,
