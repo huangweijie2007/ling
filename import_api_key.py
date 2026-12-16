@@ -60,7 +60,7 @@ def main():
         print(json.dumps(result, ensure_ascii=False))
         return 0
 
-    import server  # noqa: E402  复用 save/load_api_key；app.run 受 __main__ 保护，不会启动 Web 服务
+    from fastapi_app.core import logic as server  # noqa: E402  复用 save/load_api_key
 
     if server.load_api_key(None, "deepseek") == key:
         result["skipped"] += 1  # 幂等：库中已有相同 key
