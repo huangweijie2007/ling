@@ -12,6 +12,7 @@ import json
 import re
 import time
 import uuid
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
@@ -25,7 +26,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import FileResponse, RedirectResponse, StreamingResponse
 from starlette.responses import Response as SResponse
 
-from server import (
+from .core.logic import (
     AI_SESSIONS_COLS,
     ASSISTANT_SYSTEM_PROMPT,
     AVATAR_TYPES,
@@ -57,7 +58,6 @@ from server import (
     THEMES,
     UPLOAD_DIR,
     USERNAME_RE,
-    app as flask_app,
     ai_complete,
     ai_config,
     ai_config_payload,
@@ -76,7 +76,8 @@ from server import (
     find_task,
     generate_periodic_report,
     hash_password,
-    index_response,
+    index_html,
+    init_database,
     normalize_nav_hidden,
     normalize_nav_order,
     progress_stats,
@@ -90,12 +91,21 @@ from server import (
     settings_payload,
     task_json,
     validate_image_data,
+    _LOG,
 )
 
 from .core.http import fail, json_body, ok
 from .core.session import clear_session, resolve, set_session
 
-app = FastAPI(title="凌时 FastAPI", version="0.1.0", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(_app):
+    """启动时确保表结构与迁移就绪（等价原 server.py 的 init_database 调用）。"""
+    init_database()
+    yield
+
+
+app = FastAPI(title="凌时 FastAPI", version="1.0.0", docs_url=None, redoc_url=None,
+              openapi_url=None, lifespan=lifespan)
 
 # 与 Flask after_request 等价：文本响应 ≥700 字节做 gzip（level 6）。
 # Starlette 的 GZipMiddleware 会自动跳过 text/event-stream，SSE 不受影响。
@@ -147,7 +157,7 @@ async def api_register(request: Request):
         return fail(409, "该用户名已被注册")
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
-        flask_app.logger.exception("[register] %s", exc)
+        _LOG.exception("[register] %s", exc)
         return fail(500, "注册失败，请稍后再试")
     finally:
         conn.close()
@@ -247,7 +257,7 @@ async def api_avatar(request: Request, avatar: Optional[UploadFile] = File(defau
         conn.commit()
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
-        flask_app.logger.exception("[avatar] %s", exc)
+        _LOG.exception("[avatar] %s", exc)
         target.unlink(missing_ok=True)
         return fail(500, "头像保存失败")
     finally:
@@ -270,7 +280,7 @@ async def api_account_stats(request: Request):
         with conn.cursor() as cur:
             stats = progress_stats(cur, uid)
     except Exception as exc:  # noqa: BLE001
-        flask_app.logger.exception("[account:stats] %s", exc)
+        _LOG.exception("[account:stats] %s", exc)
         return fail(500, "读取账号数据失败")
     finally:
         conn.close()
@@ -314,7 +324,7 @@ async def api_account_checkins(request: Request):
                 )
             days = [int(row["day"].day) for row in cur.fetchall()]
     except Exception as exc:  # noqa: BLE001
-        flask_app.logger.exception("[account:checkins] %s", exc)
+        _LOG.exception("[account:checkins] %s", exc)
         return fail(500, "读取打卡记录失败")
     finally:
         conn.close()
@@ -338,7 +348,7 @@ async def api_settings_get(request: Request):
         conn.commit()
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
-        flask_app.logger.exception("[settings:get] %s", exc)
+        _LOG.exception("[settings:get] %s", exc)
         return fail(500, "读取设置失败")
     finally:
         conn.close()
@@ -416,7 +426,7 @@ async def api_settings_put(request: Request):
         conn.commit()
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
-        flask_app.logger.exception("[settings:put] %s", exc)
+        _LOG.exception("[settings:put] %s", exc)
         return fail(500, "保存设置失败")
     finally:
         conn.close()
@@ -447,7 +457,7 @@ async def api_tasks_get(request: Request):
                     data[row["section"]].append(task_json(row))
             stats = progress_stats(cur, uid)
     except Exception as exc:  # noqa: BLE001
-        flask_app.logger.exception("[tasks:get] %s", exc)
+        _LOG.exception("[tasks:get] %s", exc)
         return fail(500, "读取任务失败")
     finally:
         conn.close()
@@ -559,7 +569,7 @@ async def api_tasks_put(section: str, request: Request):
         conn.commit()
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
-        flask_app.logger.exception("[tasks:put] %s", exc)
+        _LOG.exception("[tasks:put] %s", exc)
         return fail(500, "保存任务失败")
     finally:
         conn.close()
@@ -636,7 +646,7 @@ async def api_quit_create(request: Request):
         conn.commit()
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
-        flask_app.logger.exception("[quit:create] %s", exc)
+        _LOG.exception("[quit:create] %s", exc)
         return fail(500, "添加失败")
     finally:
         conn.close()
@@ -668,7 +678,7 @@ async def api_quit_order(request: Request):
         conn.commit()
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
-        flask_app.logger.exception("[quit:order] %s", exc)
+        _LOG.exception("[quit:order] %s", exc)
         return fail(500, "排序保存失败")
     finally:
         conn.close()
@@ -702,7 +712,7 @@ async def api_quit_start(habit_id: str, request: Request):
         conn.commit()
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
-        flask_app.logger.exception("[quit:start] %s", exc)
+        _LOG.exception("[quit:start] %s", exc)
         return fail(500, "开始失败")
     finally:
         conn.close()
@@ -743,7 +753,7 @@ async def api_quit_fail(habit_id: str, request: Request):
         conn.commit()
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
-        flask_app.logger.exception("[quit:fail] %s", exc)
+        _LOG.exception("[quit:fail] %s", exc)
         return fail(500, "记录失败")
     finally:
         conn.close()
@@ -770,7 +780,7 @@ async def api_quit_delete(habit_id: str, request: Request):
         conn.commit()
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
-        flask_app.logger.exception("[quit:delete] %s", exc)
+        _LOG.exception("[quit:delete] %s", exc)
         return fail(500, "删除失败")
     finally:
         conn.close()
@@ -940,7 +950,7 @@ async def api_ai_config_put(request: Request):
         conn.commit()
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
-        flask_app.logger.exception("[ai:config-put] %s", exc)
+        _LOG.exception("[ai:config-put] %s", exc)
         return fail(500, "保存模型配置失败")
     finally:
         conn.close()
@@ -1359,7 +1369,7 @@ async def api_assistant_exec(request: Request):
         conn.commit()
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
-        flask_app.logger.exception("[assistant:exec] %s", exc)
+        _LOG.exception("[assistant:exec] %s", exc)
         return fail(500, "执行操作失败")
     finally:
         conn.close()
@@ -1836,13 +1846,10 @@ async def api_ai_plan_get(request: Request):
 
 
 # ---------------- ④ 静态资源与 uploads ----------------
-def _as_starlette(fresp):
-    """把 Flask Response（如 index_response）转成 Starlette Response。"""
-    return SResponse(
-        fresp.get_data(),
-        status_code=fresp.status_code,
-        headers={k: v for k, v in fresp.headers.items()},
-    )
+def _index_response():
+    """首页响应：HTML + no-cache（替代原 Flask index_response）。"""
+    html, headers = index_html()
+    return SResponse(html, status_code=200, headers=headers)
 
 
 @app.get("/uploads/avatars/{filename:path}")
@@ -1859,14 +1866,14 @@ async def avatar_file(filename: str):
 
 @app.get("/")
 async def static_root():
-    return _as_starlette(index_response())
+    return _index_response()
 
 
 @app.get("/{path:path}")
 async def static_file(path: str, request: Request):
     path = path.replace("\\", "/").strip("/")
     if path in ("", "index.html"):
-        return _as_starlette(index_response())
+        return _index_response()
     # /study、/calendar 这样的路径直接进入对应功能
     if path in FEATURE_SECTIONS:
         return RedirectResponse("/?section=" + path, status_code=302)
