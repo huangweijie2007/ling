@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="style.css?v=20261216" />
+  <link rel="stylesheet" href="style.css?v=20261216b" />
 </head>
 <body data-section="study">
   <div class="atmosphere" aria-hidden="true">
@@ -227,6 +227,8 @@
                   <button class="assistant-op" id="assistantMonthly" type="button">本月画像</button>
                   <button class="assistant-op" id="assistantEnd" type="button">结束会话</button>
                   <button class="assistant-op" id="assistantNew" type="button">新会话</button>
+                  <button class="assistant-op assistant-op-toggle" id="assistantTtsBtn" type="button"
+                    aria-pressed="true" aria-label="朗读回复" title="朗读已开启">朗读</button>
                 </div>
               </div>
               <div class="assistant-messages" id="assistantMessages" aria-live="polite"></div>
@@ -919,6 +921,6 @@
   </div>
 
   <script src="auth.js?v=20261212"></script>
-  <script src="app.js?v=20261216"></script>
+  <script src="app.js?v=20261216b"></script>
 </body>
 </html>

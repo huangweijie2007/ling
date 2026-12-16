@@ -5478,5 +5478,18 @@ body[data-theme="light"] .timer-settings input:focus { border-color: var(--accen
   .assistant-img-thumb { width: 56px; height: 56px; }
 }
 
+/* ============================================================
+   AI 助手 · 朗读开关（复用 .assistant-op，仅补激活态与禁用态）
+   ============================================================ */
+.assistant-op.assistant-op-toggle.is-on {
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.assistant-op.assistant-op-toggle:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 
 
