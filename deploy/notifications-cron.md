@@ -1,5 +1,7 @@
 # 站内通知中心 + cron 入口（第二片，2026-12-04）
 
+> **状态说明（2026-12-16 复核）**：本文是设计/验收历史记录。`cron_jobs.py` 目前只有 `plan` 与 `memory` 两个子命令；`remind` 与 `clean` 已在 2026-12-11 移除，本文中相关命令与 crontab 行均已标注【待实现】，仅作回溯参考，**不要在生产启用**。上线以 `deploy_checklist.md` 为准。
+
 前置：多用户隔离整改、Agent 第一片（教练式对话+自动建/改任务）已验收。本轮在其基础上新增站内通知中心与 cron 可调用入口。
 
 ## 一、改动文件与行号
@@ -98,16 +100,18 @@ python3 cron_jobs.py plan --user alice --scope day            # 当日计划
 python3 cron_jobs.py plan --scope week --dry-run              # 周计划预演（不写库不调模型）
 
 # 2) 提醒触发（4 类来源；同一事件只提醒一次；未打卡提醒默认 21:00 触发）
-python3 cron_jobs.py remind --user alice --dry-run            # 先看将触发清单
-python3 cron_jobs.py remind                                   # 全部账号
+# 【待实现】cron_jobs.py 无 remind 子命令（2026-12-11 已移除），以下命令仅作历史参考，勿执行
+# python3 cron_jobs.py remind --user alice --dry-run            # 先看将触发清单
+# python3 cron_jobs.py remind                                   # 全部账号
 
 # 3) 记忆维护（收尾超过 48h 的会话生成 L3 摘要 + L4 周度画像，本周已有则跳过）
 python3 cron_jobs.py memory --user alice --dry-run
 python3 cron_jobs.py memory --force                           # 本周画像强制重新生成
 
 # 4) 通知清理（默认保留 30 天；.env 设 NOTIFY_RETENTION_DAYS=天数 可配）
-python3 cron_jobs.py clean --dry-run
-python3 cron_jobs.py clean
+# 【待实现】cron_jobs.py 无 clean 子命令，以下命令勿执行
+# python3 cron_jobs.py clean --dry-run
+# python3 cron_jobs.py clean
 ```
 
 - 日志：JSON 行输出 stdout（ts/job/user/action/…），crontab 重定向到日志文件。
@@ -125,14 +129,14 @@ python3 cron_jobs.py clean
 # 1. 计划生成（建议每日晨间一次；如需周计划另加一条 --scope week）
 [待填] [待填] * * * <user> cd /var/www/ling && /usr/bin/python3 cron_jobs.py plan >> /var/log/ling/plan.log 2>&1
 
-# 2. 提醒触发（建议每分钟：保证「计划条目时间点」与「未打卡到点提醒」的分钟级精度）
-[待填] * * * * <user> cd /var/www/ling && /usr/bin/python3 cron_jobs.py remind >> /var/log/ling/remind.log 2>&1
+# 2. 提醒触发（【待实现】remind 子命令已移除，补齐前不要启用这一行）
+# [待填] * * * * <user> cd /var/www/ling && /usr/bin/python3 cron_jobs.py remind >> /var/log/ling/remind.log 2>&1
 
 # 3. 记忆维护（建议每日一次：收尾超期会话 + 周度画像每周一自动生成）
 [待填] [待填] * * * <user> cd /var/www/ling && /usr/bin/python3 cron_jobs.py memory >> /var/log/ling/memory.log 2>&1
 
-# 4. 通知清理（建议每周一次；保留期默认 30 天，.env NOTIFY_RETENTION_DAYS 可配）
-[待填] [待填] * * [待填] <user> cd /var/www/ling && /usr/bin/python3 cron_jobs.py clean >> /var/log/ling/clean.log 2>&1
+# 4. 通知清理（【待实现】clean 子命令已移除，补齐前不要启用这一行）
+# [待填] [待填] * * [待填] <user> cd /var/www/ling && /usr/bin/python3 cron_jobs.py clean >> /var/log/ling/clean.log 2>&1
 
 # 5. 数据库备份（建议每日凌晨；凭据放 /etc/ling/backup.my.cnf，chmod 600，勿写进代码库）
 [待填] [待填] * * * <user> mysqldump --defaults-extra-file=/etc/ling/backup.my.cnf ling | gzip > /var/backups/ling/ling-$(date +\%F).sql.gz

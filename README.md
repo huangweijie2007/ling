@@ -16,19 +16,20 @@
 - **图片识别**：教练对话可附图（jpeg / png / webp，解码后 ≤ 5MB），历史只存 `[图片]` 占位，图片不入库
 - **多会话与长期记忆**：会话列表 / 归档 / 重开、单会话 200 条截断、L2 档案 + L3 摘要 + L4 周月画像
 - **语音朗读（TTS）**：助手回复完成后用浏览器 Web Speech Synthesis 朗读（`zh-CN`，默认开启，开关存 `localStorage`）
+- **语音输入**：点麦克风录音（最长 60 秒）→ 上传 `POST /api/asr` → 服务端 `qwen3-asr-flash` 转文字填入输入框；服务端不可用时回退浏览器识别
 - **站内通知**：铃铛 + 未读角标 + 通知中心
 
 ## 技术栈
 
 | 层 | 选型 |
 |---|---|
-| Web 框架 | FastAPI + uvicorn（38 条路由：35 API + 3 静态） |
+| Web 框架 | FastAPI + uvicorn（40 条路由：37 API + 3 静态） |
 | 数据校验 | Pydantic v2 |
 | 数据库 | MySQL 8（PyMySQL 直连，启动时 `init_database()` 幂等建表补列） |
 | 会话 | itsdangerous 签名 Cookie（`ridebook.sid`，7 天，与旧 Flask 版本逐字节兼容） |
 | 密钥存储 | AES-256-GCM（`KEY_ENCRYPTION_KEY`），兼容存量 `enc:v1:` 密文 |
 | 前端 | 原生 HTML / CSS / JS，无构建 |
-| 语音 | 浏览器 Web Speech Synthesis |
+| 语音 | Web Speech Synthesis（朗读）+ `qwen3-asr-flash`（语音输入） |
 
 依赖清单见 [requirements.txt](requirements.txt)：`pymysql`、`cryptography`、`werkzeug`、`itsdangerous`、`fastapi`、`uvicorn`、`pydantic`、`python-multipart`。
 
@@ -37,7 +38,7 @@
 ```
 ling/
 ├─ fastapi_app/
-│  ├─ main.py              # 应用入口：38 条路由 + 静态资源
+│  ├─ main.py              # 应用入口：40 条路由 + 静态资源
 │  └─ core/
 │     ├─ logic.py          # 业务实现唯一来源（60 个业务函数 + 全部常量）
 │     ├─ http.py           # 统一 JSON 响应（与旧版逐字节一致）
@@ -92,9 +93,11 @@ SESSION_COOKIE_SECURE=0
 # API key 加密主密钥（必填，32 字节 base64）：openssl rand -base64 32
 KEY_ENCRYPTION_KEY=<base64>
 
-# 模型（可选，缺省走 deepseek-chat）
-AI_BASE_URL=https://api.deepseek.com
-AI_MODEL=deepseek-chat
+# 模型（coach 的 base/model 只从这里读；页面「AI 配置」不改变它们）
+AI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+AI_MODEL=qwen3-vl-plus
+# 语音识别模型（可选，默认 qwen3-asr-flash）
+# ASR_MODEL=qwen3-asr-flash
 # 仅过渡期临时填写，导入 api_keys 后即删除
 # AI_API_KEY=sk-...
 
@@ -129,7 +132,8 @@ uvicorn fastapi_app.main:app --host 127.0.0.1 --port 5500 --workers 2 --timeout-
 | `SESSION_SECRET` | 是 | `ridebook-dev-secret` | 会话签名密钥，生产必须换随机值 |
 | `SESSION_COOKIE_SECURE` | 否 | 关 | HTTPS 就绪后设 1 |
 | `KEY_ENCRYPTION_KEY` | 是 | 无 | API key 加密主密钥（32 字节 base64），丢失则 `api_keys` 不可恢复 |
-| `AI_BASE_URL` / `AI_MODEL` | 否 | `https://api.deepseek.com` / `deepseek-chat` | 模型服务 |
+| `AI_BASE_URL` / `AI_MODEL` | 否 | `https://api.deepseek.com` / `deepseek-chat` | coach 与助手的 base/model 只读此处；需要视觉时填支持 `image_url` 的通道（如 `qwen3-vl-plus`） |
+| `ASR_MODEL` | 否 | `qwen3-asr-flash` | 语音输入使用的 DashScope 原生 ASR 模型 |
 | `AI_API_KEY` | 否 | 空 | 过渡期明文 key（导入后删除） |
 | `AI_SECRET_KEY` | 否 | 回退到 `SESSION_SECRET` | 旧版 Fernet 密文解密用 |
 | `DEEPSEEK_BASE_URL` / `DEEPSEEK_MODEL` / `DEEPSEEK_API_KEY` | 否 | 空 | 优先级高于 `AI_*` |
@@ -138,7 +142,22 @@ uvicorn fastapi_app.main:app --host 127.0.0.1 --port 5500 --workers 2 --timeout-
 | `NOTIFY_RETENTION_DAYS` | 否 | `30` | 通知保留天数 |
 | `PORT` / `HOST` / `LING_RELOAD` | 否 | `5500` / `127.0.0.1` / 关 | 仅 `python -m fastapi_app.main` 生效 |
 
-模型 key 优先级：`api_keys` 表（用户自配，AES-256-GCM 解密）→ `DEEPSEEK_*` → `DOUBAO_*` → `AI_*`。
+模型 key 优先级：
+- **coach（`/api/ai/coach`）**：`api_keys` 账号自配 key（`user_id` 非空）→ 系统级 key（`user_id IS NULL`）；base/model 只读 `.env` 的 `DEEPSEEK_*` → `AI_*`。
+- **旧 assistant 兼容路由**：账号 key → 系统 key → `DOUBAO_*` → `.env AI_API_KEY`。
+- 页面「AI 配置」只保存 key，「测试」按钮用页面填写的 base/model 做一次性探测，不改变 coach 生效配置。
+
+## AI 配置与已知限制
+
+| 主题 | 说明 |
+|---|---|
+| base/model 生效方式 | 只认 `.env`；页面里改 base/model 对 coach 无效，避免误以为已切换模型 |
+| 系统级 key | 加密存于 `api_keys`（`user_id IS NULL`），全站可用；新 key 按 id 递增读取，旧行保留可回滚 |
+| 语音输入 | 走服务端 `qwen3-asr-flash`；未配置 key 时回退浏览器识别（国内网络通常 `network` 失败） |
+| remind / clean | `cron_jobs.py` 只有 `plan` / `memory`；通知提醒与清理**未实现**，crontab 不要启用 |
+| 改密入口 | 当前无「修改密码」页面/接口，账号密码需直接改库或重置脚本处理 |
+| 测试账号 | 回归用临时账号需自行清理（`users` 外键级联），上线前确认未混入真实数据 |
+| 通知保留期 | `NOTIFY_RETENTION_DAYS` 目前无自动清理任务消费 |
 
 ## 数据库
 
