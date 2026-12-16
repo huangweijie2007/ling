@@ -1,18 +1,29 @@
 # -*- coding: utf-8 -*-
 """统一 HTTP 响应：错误格式与 Flask 版一致（{"error": msg} + 状态码）。
 
-Flask 侧 fail() 返回 jsonify({"error": msg}), status；FastAPI 侧同构，
-中文不转义（等价 JSON_AS_ASCII=False）。
+Flask 3 已移除 JSON_AS_ASCII 配置，jsonify 实际输出 \\uXXXX 转义；
+这里用 ensure_ascii=True 对齐，保证两个入口响应体逐字节相同（前端解析后无差别）。
 """
-from starlette.responses import JSONResponse
+import json
+
+from starlette.responses import Response
 
 
-def fail(status: int, message: str) -> JSONResponse:
-    return JSONResponse({"error": message}, status_code=status)
+def _json(payload, status: int):
+    # 与 Flask jsonify 完全对齐：键排序、紧凑分隔符、末尾换行
+    return Response(
+        json.dumps(payload, ensure_ascii=True, sort_keys=True, separators=(",", ":")) + "\n",
+        status_code=status,
+        media_type="application/json",
+    )
 
 
-def ok(payload: dict, status: int = 200) -> JSONResponse:
-    return JSONResponse(payload, status_code=status)
+def fail(status: int, message: str) -> Response:
+    return _json({"error": message}, status)
+
+
+def ok(payload: dict, status: int = 200) -> Response:
+    return _json(payload, status)
 
 
 async def json_body(request) -> dict:

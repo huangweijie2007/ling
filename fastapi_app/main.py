@@ -20,17 +20,23 @@ import pymysql
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from starlette.concurrency import run_in_threadpool
+from starlette.responses import StreamingResponse
 
 from server import (
     AI_SESSIONS_COLS,
     ASSISTANT_SYSTEM_PROMPT,
     AVATAR_TYPES,
+    COACH_SYSTEM_PROMPT,
+    COACH_TOOLS,
     DARK_BGS,
     DEFAULT_DARK_BG,
     DEFAULT_LIGHT_BG,
     GYM_TASK_PREFIX,
+    IMAGE_VISION_FAIL_TEXT,
     LIGHT_BGS,
     MAX_AVATAR_BYTES,
+    MAX_SESSION_MESSAGES,
+    MAX_TOOL_ROUNDS,
     PASSWORD_MAX_LEN,
     PASSWORD_MIN_LEN,
     REGISTER_MODE,
@@ -48,13 +54,19 @@ from server import (
     ai_config,
     ai_config_payload,
     assistant_context,
+    build_user_content,
     check_password_hash,
     clean_assistant_actions,
+    cleanup_failed_image_turn,
     clean_task,
+    coach_history,
+    coach_memory,
+    coach_sse,
     connect,
     ensure_user_settings,
     finalize_session,
     find_task,
+    generate_periodic_report,
     hash_password,
     normalize_nav_hidden,
     normalize_nav_order,
@@ -63,9 +75,12 @@ from server import (
     quit_habit_json,
     quit_stats,
     record_daily_progress,
+    resolve_api_key,
+    run_coach_tool,
     save_api_key,
     settings_payload,
     task_json,
+    validate_image_data,
 )
 
 from .core.http import fail, json_body, ok
@@ -1478,4 +1493,330 @@ async def api_ai_memory(request: Request):
             {"title": r["title"], "content": r["content"], "createdAt": r["created_at"]}
             for r in weeklies
         ],
+    })
+
+
+# ---------------- ③-b 教练 SSE + 周期画像 + 计划 ----------------
+@app.post("/api/ai/coach")
+async def api_ai_coach(request: Request):
+    """教练式对话（SSE 流式）：编排循环 模型 ↔ 工具 ↔ 结果回填 ↔ 答复。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    body = await json_body(request)
+    message = str(body.get("message") or "").strip()[:4000]
+    image = str(body.get("image") or "").strip()
+    image_present = bool(image)
+    if image_present:
+        # 非法图片在写库前拦截，保证不进入 ai_messages
+        reason = validate_image_data(image)
+        if reason:
+            return fail(400, reason)
+    elif not message:
+        return fail(400, "请先说一句话或选择一张图片。")
+    cfg = resolve_api_key(uid)
+    if not cfg["key"]:
+        return fail(503, "AI 尚未配置：服务端还没有可用的模型密钥（api_keys 表或 .env 回退）")
+    print("[ai:coach] model={} uid={}".format(cfg["model"], uid), flush=True)
+
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            session_id = str(body.get("sessionId") or "").strip()[:40]
+            if session_id:
+                cur.execute(
+                    "SELECT id FROM ai_sessions WHERE id = %s AND user_id = %s "
+                    "AND status = 'active' LIMIT 1",
+                    (session_id, uid),
+                )
+                if not cur.fetchone():
+                    session_id = ""
+            now_ms = int(time.time() * 1000)
+            if not session_id:
+                session_id = "as-" + uuid.uuid4().hex[:16]
+                cur.execute(
+                    "INSERT INTO ai_sessions (id, user_id, status, created_at, updated_at) "
+                    "VALUES (%s, %s, 'active', %s, %s)",
+                    (session_id, uid, now_ms, now_ms),
+                )
+            else:
+                cur.execute(
+                    "UPDATE ai_sessions SET updated_at = %s WHERE id = %s AND user_id = %s",
+                    (now_ms, session_id, uid),
+                )
+            # L3 触发点之一：消息数超阈值，先归档收尾再开新会话
+            cur.execute(
+                "SELECT COUNT(*) AS n FROM ai_messages WHERE session_id = %s AND user_id = %s",
+                (session_id, uid),
+            )
+            if int((cur.fetchone() or {}).get("n") or 0) >= MAX_SESSION_MESSAGES:
+                await run_in_threadpool(finalize_session, conn, uid, session_id)
+                session_id = "as-" + uuid.uuid4().hex[:16]
+                now_ms = int(time.time() * 1000)
+                cur.execute(
+                    "INSERT INTO ai_sessions (id, user_id, status, created_at, updated_at) "
+                    "VALUES (%s, %s, 'active', %s, %s)",
+                    (session_id, uid, now_ms, now_ms),
+                )
+            # 历史只存文本占位，图片（base64）不落库
+            stored_message = ("[图片] " + message).strip() if image_present else message
+            cur.execute(
+                "INSERT INTO ai_messages (session_id, user_id, role, content, created_at) "
+                "VALUES (%s, %s, 'user', %s, %s)",
+                (session_id, uid, stored_message, now_ms),
+            )
+            user_msg_id = cur.lastrowid
+            title_text = re.sub(r"\s+", " ", stored_message).strip()[:30]
+            title_written = False
+            if title_text:
+                cur.execute(
+                    "UPDATE ai_sessions SET title = %s WHERE id = %s AND user_id = %s AND title = ''",
+                    (title_text, session_id, uid),
+                )
+                title_written = cur.rowcount > 0
+            conn.commit()
+            profile, summaries = coach_memory(cur, uid)
+            cur.execute(
+                "SELECT role, content FROM ai_messages WHERE session_id = %s AND user_id = %s "
+                "AND role IN ('user','assistant') ORDER BY id DESC LIMIT 20",
+                (session_id, uid),
+            )
+            history = coach_history(list(reversed(cur.fetchall())))
+    except Exception:
+        conn.close()
+        raise
+
+    if image_present:
+        # 本轮用户消息已写入 DB 并进入 history：把最后一条 user 的 content 换成多模态数组
+        threaded = build_user_content(message, image)
+        for item in reversed(history):
+            if item.get("role") == "user":
+                item["content"] = threaded
+                break
+        else:
+            history.append({"role": "user", "content": threaded})
+
+    weekday = "一二三四五六日"[date.today().weekday()]
+    system_parts = [
+        COACH_SYSTEM_PROMPT,
+        "今天是 {}（周{}）。".format(date.today().isoformat(), weekday),
+    ]
+    if profile:
+        system_parts.append("用户档案（长期记忆，供参考）：\n" + profile[:2000])
+    if summaries:
+        system_parts.append(
+            "近期会话结论：\n"
+            + "\n".join("- {}：{}".format(r["title"], r["content"]) for r in summaries)
+        )
+    messages = [{"role": "system", "content": "\n\n".join(system_parts)}] + history
+
+    def generate():
+        emitted_any = False
+        try:
+            yield coach_sse("meta", {"sessionId": session_id, "model": cfg["model"]})
+            rounds = 0
+            final_text = ""
+            tool_log = []
+            while rounds < MAX_TOOL_ROUNDS:
+                rounds += 1
+                stream = ai_chat_stream(messages, cfg, tools=COACH_TOOLS)
+                text = stream["content"]
+                if text:
+                    final_text += text
+                    yield coach_sse("delta", {"text": text})
+                    emitted_any = True
+                if stream["finish_reason"] != "tool_calls" or not stream["tool_calls"]:
+                    if text:
+                        messages.append({"role": "assistant", "content": text})
+                    break
+                calls = [
+                    {
+                        "id": tc["id"] or "call_{}_{}".format(rounds, i),
+                        "type": "function",
+                        "function": {"name": tc["name"], "arguments": tc["arguments"] or "{}"},
+                    }
+                    for i, tc in enumerate(stream["tool_calls"])
+                ]
+                assistant_msg = {"role": "assistant", "content": text or "", "tool_calls": calls}
+                messages.append(assistant_msg)
+                for call in calls:
+                    name = call["function"]["name"]
+                    try:
+                        args = json.loads(call["function"]["arguments"])
+                        if not isinstance(args, dict):
+                            args = {}
+                    except ValueError:
+                        args = {}
+                    result, summary = run_coach_tool(conn, uid, name, args)
+                    ok_flag = bool(result.get("ok"))
+                    entry = {"name": name, "summary": summary, "ok": ok_flag}
+                    if not ok_flag and result.get("error"):
+                        entry["error"] = str(result["error"])
+                    tool_log.append(entry)
+                    yield coach_sse("tool", entry)
+                    emitted_any = True
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": call["id"],
+                        "content": json.dumps(result, ensure_ascii=False),
+                    })
+            else:
+                # 超过工具轮数上限：强制总结收尾，不再提供工具
+                messages.append({
+                    "role": "user",
+                    "content": "工具调用已达上限，不要再调用工具，直接根据已有结果总结回答。",
+                })
+                stream = ai_chat_stream(messages, cfg)
+                if stream["content"]:
+                    final_text += stream["content"]
+                    yield coach_sse("delta", {"text": stream["content"]})
+                    emitted_any = True
+            now_ms2 = int(time.time() * 1000)
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO ai_messages (session_id, user_id, role, content, tools, created_at) "
+                    "VALUES (%s, %s, 'assistant', %s, %s, %s)",
+                    (
+                        session_id, uid, final_text or "（无回复）",
+                        json.dumps(tool_log, ensure_ascii=False) if tool_log else None,
+                        now_ms2,
+                    ),
+                )
+                cur.execute(
+                    "UPDATE ai_sessions SET updated_at = %s WHERE id = %s AND user_id = %s",
+                    (now_ms2, session_id, uid),
+                )
+            conn.commit()
+            yield coach_sse("done", {"reply": final_text, "sessionId": session_id, "tools": tool_log})
+        except RuntimeError as exc:
+            conn.rollback()
+            if image_present and not emitted_any:
+                cleanup_failed_image_turn(
+                    conn, uid, session_id, user_msg_id, title_written, title_text)
+                yield coach_sse("error", {"message": IMAGE_VISION_FAIL_TEXT})
+            else:
+                yield coach_sse("error", {"message": "对话失败：{}".format(str(exc)[:200])})
+        except Exception as exc:  # noqa: BLE001
+            conn.rollback()
+            if image_present and not emitted_any:
+                cleanup_failed_image_turn(
+                    conn, uid, session_id, user_msg_id, title_written, title_text)
+                yield coach_sse("error", {"message": IMAGE_VISION_FAIL_TEXT})
+            else:
+                yield coach_sse("error", {"message": "对话失败：{}".format(str(exc)[:200])})
+        finally:
+            conn.close()
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@app.post("/api/ai/weekly")
+async def api_ai_weekly(request: Request):
+    """L4 周度画像；同周已生成直接返回缓存（N-3）。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    today = date.today()
+    week_start = today - timedelta(days=today.weekday())
+    week_start_ms = int(datetime.combine(week_start, datetime.min.time()).timestamp() * 1000)
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT content, created_at FROM ai_memories "
+                "WHERE user_id = %s AND kind = 'weekly' AND created_at >= %s "
+                "ORDER BY id DESC LIMIT 1",
+                (uid, week_start_ms),
+            )
+            cached = cur.fetchone()
+    finally:
+        conn.close()
+    if cached:
+        return ok({"report": cached["content"], "createdAt": cached["created_at"], "cached": True})
+    try:
+        report, created_at = await run_in_threadpool(generate_periodic_report, uid, "week")
+    except RuntimeError as exc:
+        return fail(502, str(exc))
+    return ok({"report": report, "createdAt": created_at, "cached": False})
+
+
+@app.post("/api/ai/monthly")
+async def api_ai_monthly(request: Request):
+    """L4 月度画像；同月已生成直接返回缓存（N-3）。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    today = date.today()
+    month_start = today.replace(day=1)
+    month_start_ms = int(datetime.combine(month_start, datetime.min.time()).timestamp() * 1000)
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT content, created_at FROM ai_memories "
+                "WHERE user_id = %s AND kind = 'monthly' AND created_at >= %s "
+                "ORDER BY id DESC LIMIT 1",
+                (uid, month_start_ms),
+            )
+            cached = cur.fetchone()
+    finally:
+        conn.close()
+    if cached:
+        return ok({"report": cached["content"], "createdAt": cached["created_at"], "cached": True})
+    try:
+        report, created_at = await run_in_threadpool(generate_periodic_report, uid, "month")
+    except RuntimeError as exc:
+        return fail(502, str(exc))
+    return ok({"report": report, "createdAt": created_at, "cached": False})
+
+
+@app.get("/api/ai/plan")
+async def api_ai_plan_get(request: Request):
+    """L2 计划获取：scope=day|week，date=YYYY-MM-DD（默认今天）。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    scope = str(request.query_params.get("scope") or "day").strip().lower()
+    if scope not in ("day", "week"):
+        return fail(400, "scope 必须是 day 或 week")
+    date_raw = str(request.query_params.get("date") or "").strip()
+    try:
+        if date_raw:
+            plan_date = datetime.strptime(date_raw[:10], "%Y-%m-%d").date()
+        else:
+            plan_date = date.today()
+    except ValueError:
+        return fail(400, "date 格式应为 YYYY-MM-DD")
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, scope, plan_date, content, model, created_at FROM ai_plans "
+                "WHERE user_id = %s AND scope = %s AND plan_date = %s "
+                "ORDER BY id DESC LIMIT 1",
+                (uid, scope, plan_date),
+            )
+            row = cur.fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return ok({"found": False})
+    try:
+        content = json.loads(row["content"])
+    except (TypeError, ValueError):
+        content = {"raw": str(row["content"])}
+    return ok({
+        "found": True,
+        "plan": {
+            "id": row["id"],
+            "scope": row["scope"],
+            "planDate": row["plan_date"].isoformat(),
+            "content": content,
+            "model": row["model"],
+            "createdAt": row["created_at"],
+        },
     })
