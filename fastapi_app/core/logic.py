@@ -2106,7 +2106,8 @@ def build_user_content(message, image=None):
 
 
 def cleanup_failed_image_turn(conn, uid, session_id, user_msg_id, title_written, title_text):
-    """图文回合「零输出失败」的清理：删掉本轮用户消息，必要时回退本次写入的会话标题。
+    """图文回合「零输出失败」的清理：删掉本轮用户消息，必要时回退本次写入的会话标题；
+    若清理后会话已无任何消息（多为本轮新建），连同空会话一起删除。
 
     只在还没 yield 过 delta/tool 的失败分支调用；清理自身出错不掩盖原始错误。
     """
@@ -2122,6 +2123,12 @@ def cleanup_failed_image_turn(conn, uid, session_id, user_msg_id, title_written,
                 cur.execute(
                     "UPDATE ai_sessions SET title = '' WHERE id = %s AND user_id = %s AND title = %s",
                     (session_id, uid, title_text),
+                )
+            if session_id:
+                cur.execute(
+                    "DELETE FROM ai_sessions WHERE id = %s AND user_id = %s "
+                    "AND NOT EXISTS (SELECT 1 FROM ai_messages WHERE session_id = %s AND user_id = %s)",
+                    (session_id, uid, session_id, uid),
                 )
         conn.commit()
     except Exception as exc:  # noqa: BLE001
@@ -2143,6 +2150,53 @@ def cleanup_failed_image_turn(conn, uid, session_id, user_msg_id, title_written,
 
 
 
+
+
+# ---------- 语音识别（阿里云智能语音交互 · 一句话识别） ----------
+# 浏览器 Web Speech API 依赖厂商境外云端，国内网络下必然 network 失败，因此改走服务端识别。
+# 走 DashScope 原生多模态生成接口（qwen3-asr-flash），复用系统/个人模型 key，无需额外凭据。
+ASR_URL = "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation"
+ASR_MODEL = os.environ.get("ASR_MODEL", "qwen3-asr-flash")
+ASR_MAX_BYTES = 4 * 1024 * 1024  # 16k/16bit 单声道约 2 分钟上限
+
+
+def asr_configured(uid=None):
+    return bool(resolve_api_key(uid).get("key"))
+
+
+def asr_recognize(audio, uid=None):
+    """把 WAV 音频交给 qwen3-asr-flash 转写，返回文本；失败抛 RuntimeError。"""
+    cfg = resolve_api_key(uid)
+    if not cfg.get("key"):
+        raise RuntimeError("语音识别服务未配置")
+    if not audio:
+        raise RuntimeError("音频为空")
+    if len(audio) > ASR_MAX_BYTES:
+        raise RuntimeError("录音过长，请控制在 60 秒内")
+    audio_url = "data:audio/wav;base64," + base64.b64encode(audio).decode()
+    payload = {
+        "model": ASR_MODEL,
+        "input": {"messages": [{"role": "user", "content": [{"audio": audio_url}]}]},
+    }
+    req = urllib.request.Request(
+        ASR_URL,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Authorization": "Bearer " + cfg["key"], "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as res:
+            data = json.loads(res.read().decode("utf-8", "ignore"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", "ignore")[:200]
+        raise RuntimeError("语音识别失败：{}".format(detail or exc.code))
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError("语音识别失败：{}".format(str(exc)[:120]))
+    text = ""
+    for choice in ((data or {}).get("output") or {}).get("choices") or []:
+        for part in (choice.get("message") or {}).get("content") or []:
+            text += part.get("text") or ""
+    return text.strip()
 
 
 def generate_periodic_report(uid, period="week"):

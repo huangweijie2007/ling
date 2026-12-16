@@ -31,6 +31,7 @@ from .core.logic import (
     AI_SESSIONS_COLS,
     ASSISTANT_SYSTEM_PROMPT,
     AVATAR_TYPES,
+    ASR_MAX_BYTES,
     BLOCKED_FILES,
     BLOCKED_PREFIX,
     COACH_SYSTEM_PROMPT,
@@ -65,6 +66,8 @@ from .core.logic import (
     ai_config_payload,
     ai_chat_stream,
     assistant_context,
+    asr_configured,
+    asr_recognize,
     build_user_content,
     check_password_hash,
     clean_assistant_actions,
@@ -270,6 +273,37 @@ async def api_avatar(request: Request, avatar: Optional[UploadFile] = File(defau
         (UPLOAD_DIR / Path(old_url).name).unlink(missing_ok=True)
 
     return ok({"avatar": "/uploads/avatars/" + filename})
+
+
+# ---------------- 语音识别（qwen3-asr-flash） ----------------
+@app.get("/api/asr")
+async def api_asr_status(request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    return ok({"enabled": asr_configured(uid)})
+
+
+@app.post("/api/asr")
+async def api_asr(request: Request, audio: Optional[UploadFile] = File(default=None)):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    if not asr_configured(uid):
+        return fail(503, "语音识别服务未配置")
+    if audio is None:
+        return fail(400, "请提供音频")
+    raw = await audio.read()
+    if not raw:
+        return fail(400, "请提供音频")
+    if len(raw) > ASR_MAX_BYTES:
+        return fail(400, "录音过长，请控制在 60 秒内")
+    try:
+        text = await run_in_threadpool(asr_recognize, raw, uid)
+    except RuntimeError as exc:
+        _LOG.warning("[asr] %s", exc)
+        return fail(502, str(exc)[:120])
+    return ok({"text": text})
 
 
 # ---------------- ② 业务数据（②-a：account / settings / tasks） ----------------

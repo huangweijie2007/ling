@@ -5455,20 +5455,20 @@
     });
   }
 
-  /* ---------- 语音输入 ---------- */
+  /* ---------- 语音输入（优先服务端 ASR，未配置时回退浏览器识别） ---------- */
   function initVoiceInput(input, mic, hint) {
     if (!input || !mic) return;
     var Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Rec) {
-      mic.hidden = true;
-      return;
-    }
     var say = typeof hint === "function" ? hint : function () {};
-
+    var useServer = false;
     var rec = null;
     var recording = false;
     var failed = false;
     var baseText = "";
+    var recorder = null;
+    var chunks = [];
+    var stream = null;
+    var stopTimer = 0;
 
     function setRecording(on) {
       recording = on;
@@ -5478,7 +5478,139 @@
       mic.title = on ? "停止语音输入" : "语音输入";
     }
 
+    function stopStream() {
+      if (stream) {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        stream = null;
+      }
+    }
+
+    function appendText(text) {
+      baseText = input.value.replace(/\s+$/, "");
+      if (baseText && /[A-Za-z0-9]$/.test(baseText)) baseText += " ";
+      input.value = baseText + text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+
+    /* 录音（webm/opus）→ 16kHz 单声道 WAV，NLS 一句话识别只接受固定采样率的音频 */
+    function encodeWav(pcm, rate) {
+      var buf = new ArrayBuffer(44 + pcm.length * 2);
+      var view = new DataView(buf);
+      var put = function (off, s) { for (var i = 0; i < s.length; i++) view.setUint8(off + i, s.charCodeAt(i)); };
+      put(0, "RIFF");
+      view.setUint32(4, 36 + pcm.length * 2, true);
+      put(8, "WAVE");
+      put(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, rate, true);
+      view.setUint32(28, rate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      put(36, "data");
+      view.setUint32(40, pcm.length * 2, true);
+      for (var i = 0, off = 44; i < pcm.length; i++, off += 2) view.setInt16(off, pcm[i], true);
+      return new Blob([view], { type: "audio/wav" });
+    }
+
+    function toWav(blob) {
+      return blob.arrayBuffer().then(function (buf) {
+        var AC = window.AudioContext || window.webkitAudioContext;
+        var ctx = new AC();
+        return ctx.decodeAudioData(buf).then(function (audioBuf) {
+          var ch = audioBuf.numberOfChannels;
+          var mono = new Float32Array(audioBuf.getChannelData(0));
+          for (var c = 1; c < ch; c++) {
+            var d = audioBuf.getChannelData(c);
+            for (var i = 0; i < d.length; i++) mono[i] += d[i];
+          }
+          if (ch > 1) for (var k = 0; k < mono.length; k++) mono[k] /= ch;
+          var ratio = audioBuf.sampleRate / 16000;
+          var outLen = Math.floor(mono.length / ratio);
+          var pcm = new Int16Array(outLen);
+          for (var j = 0; j < outLen; j++) {
+            var v = Math.max(-1, Math.min(1, mono[Math.floor(j * ratio)]));
+            pcm[j] = v < 0 ? v * 0x8000 : v * 0x7FFF;
+          }
+          if (ctx.close) ctx.close();
+          return encodeWav(pcm, 16000);
+        });
+      });
+    }
+
+    function uploadAudio(blob) {
+      say("正在识别…");
+      toWav(blob).then(function (wav) {
+        var fd = new FormData();
+        fd.append("audio", wav, "voice.wav");
+        return fetch("/api/asr", { method: "POST", credentials: "same-origin", body: fd });
+      }).then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          if (!res.ok) throw new Error((data && data.error) || "语音识别失败");
+          return data;
+        });
+      }).then(function (data) {
+        var text = String((data && data.text) || "").trim();
+        if (!text) { say("没有识别到内容，再说一次试试。", true); return; }
+        appendText(text);
+        say("");
+      }).catch(function (err) {
+        say((err && err.message) || "语音识别失败，请改用文字输入。", true);
+      });
+    }
+
+    function startServerRecord() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof window.MediaRecorder === "undefined") {
+        say("当前浏览器不支持录音，请改用文字输入。", true);
+        return;
+      }
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (s) {
+        stream = s;
+        chunks = [];
+        var mime = "";
+        try {
+          if (window.MediaRecorder.isTypeSupported && window.MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) {
+            mime = "audio/webm;codecs=opus";
+          }
+        } catch (e) { /* 忽略能力探测异常 */ }
+        recorder = mime ? new MediaRecorder(s, { mimeType: mime }) : new MediaRecorder(s);
+        recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        recorder.onstop = function () {
+          clearTimeout(stopTimer);
+          setRecording(false);
+          stopStream();
+          var blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+          recorder = null;
+          uploadAudio(blob);
+        };
+        recorder.start();
+        setRecording(true);
+        say("正在录音，再点一次结束（最长 60 秒）。");
+        stopTimer = setTimeout(function () {
+          if (recorder && recorder.state === "recording") recorder.stop();
+        }, 60000);
+      }).catch(function (err) {
+        stopStream();
+        say(err && err.name === "NotAllowedError"
+          ? "麦克风没有权限，请在浏览器里允许后重试。"
+          : "无法打开麦克风，请检查设备后重试。", true);
+      });
+    }
+
     mic.addEventListener("click", function () {
+      if (useServer) {
+        if (recorder && recorder.state === "recording") {
+          try { recorder.stop(); } catch (e) { /* 忽略停止异常 */ }
+          return;
+        }
+        startServerRecord();
+        return;
+      }
+      if (!Rec) {
+        say("当前浏览器不支持语音输入，请改用文字。", true);
+        return;
+      }
       if (recording) {
         try { rec && rec.stop(); } catch (e) { /* 忽略停止异常 */ }
         return;
@@ -5513,7 +5645,7 @@
         } else if (code === "audio-capture") {
           msg = "没有检测到麦克风。";
         } else if (code === "network") {
-          msg = "语音识别需要联网，请检查网络。";
+          msg = "浏览器语音识别依赖 Chrome / Edge 的境外云端，当前网络不可用，请改用文字输入。";
         }
         say(msg, !!msg);
       };
@@ -5531,6 +5663,14 @@
         setRecording(false);
         say("语音输入启动失败，请重试。", true);
       }
+    });
+
+    // 先探测服务端 ASR：可用就走录音上传，否则保持浏览器识别；两者都没有就隐藏入口
+    apiJson("/api/asr").then(function (data) {
+      useServer = !!(data && data.enabled);
+      if (!useServer && !Rec) mic.hidden = true;
+    }).catch(function () {
+      if (!Rec) mic.hidden = true;
     });
   }
 
