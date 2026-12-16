@@ -9,6 +9,7 @@
 """
 import hashlib
 import json
+import os
 import re
 import time
 import uuid
@@ -46,6 +47,7 @@ from .core.logic import (
     MAX_TOOL_ROUNDS,
     PASSWORD_MAX_LEN,
     PASSWORD_MIN_LEN,
+    PORT,
     REGISTER_MODE,
     REMIND_KIND_META,
     REMIND_KINDS,
@@ -1907,3 +1909,13 @@ async def static_file(path: str, request: Request):
     if suffix in (".html", ".json"):
         return FileResponse(str((ROOT / path)), headers={"Cache-Control": "no-cache, max-age=0"})
     return FileResponse(str((ROOT / path)), headers={"Cache-Control": "public, max-age=86400"})
+
+
+if __name__ == "__main__":
+    # 支持 python -m fastapi_app.main 直接启动（等价 uvicorn fastapi_app.main:app）
+    import uvicorn
+
+    _host = os.environ.get("HOST", "127.0.0.1")
+    _reload = os.environ.get("LING_RELOAD", "").strip().lower() in ("1", "true", "yes")
+    print("[ling] http://{}:{}  reload={}".format(_host, PORT, _reload), flush=True)
+    uvicorn.run("fastapi_app.main:app", host=_host, port=PORT, reload=_reload, log_level="info")
