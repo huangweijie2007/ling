@@ -9,6 +9,7 @@
 """
 import re
 import time
+import uuid
 from datetime import date
 from pathlib import Path
 from typing import Optional
@@ -28,6 +29,8 @@ from server import (
     PASSWORD_MAX_LEN,
     PASSWORD_MIN_LEN,
     REGISTER_MODE,
+    REMIND_KIND_META,
+    REMIND_KINDS,
     SECTIONS,
     THEMES,
     UPLOAD_DIR,
@@ -42,6 +45,8 @@ from server import (
     normalize_nav_order,
     progress_stats,
     public_user,
+    quit_habit_json,
+    quit_stats,
     record_daily_progress,
     settings_payload,
     task_json,
@@ -516,3 +521,315 @@ async def api_tasks_put(section: str, request: Request):
         conn.close()
 
     return ok({"ok": True, "tasks": cleaned, "stats": stats})
+
+
+# ---------------- ②-b 坚持（quit）与提醒规则 ----------------
+@app.get("/api/quit")
+async def api_quit_get(request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM quit_habits WHERE user_id = %s ORDER BY sort ASC, created_at DESC",
+                (uid,),
+            )
+            habits = [quit_habit_json(row) for row in cur.fetchall()]
+            cur.execute(
+                "SELECT id, habit_id, title, days, failed_at FROM quit_failures "
+                "WHERE user_id = %s ORDER BY failed_at DESC LIMIT 300",
+                (uid,),
+            )
+            failures = [
+                {
+                    "id": int(row["id"]),
+                    "habitId": row["habit_id"],
+                    "title": row["title"],
+                    "days": int(row["days"] or 0),
+                    "failedAt": int(row["failed_at"] or 0),
+                }
+                for row in cur.fetchall()
+            ]
+            stats = quit_stats(cur, uid)
+    finally:
+        conn.close()
+    return ok({"habits": habits, "failures": failures, "stats": stats})
+
+
+@app.post("/api/quit")
+async def api_quit_create(request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    body = await json_body(request)
+    title = str(body.get("title") or "").strip()[:40]
+    if not title:
+        return fail(400, "请填写要戒掉的坏习惯")
+    try:
+        target = int(body.get("targetDays") or 0)
+    except (TypeError, ValueError):
+        target = 0
+    target = max(0, min(3650, target))
+    habit_id = uuid.uuid4().hex[:16]
+    now_ms = int(time.time() * 1000)
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COALESCE(MIN(sort), 0) - 1 AS s FROM quit_habits WHERE user_id = %s",
+                (uid,),
+            )
+            min_row = cur.fetchone()
+            new_sort = int(min_row["s"] if min_row and min_row["s"] is not None else -1)
+            cur.execute(
+                "INSERT INTO quit_habits (id, user_id, title, target_days, start_at, created_at, sort) "
+                "VALUES (%s, %s, %s, %s, 0, %s, %s)",
+                (habit_id, uid, title, target, now_ms, new_sort),
+            )
+            stats = quit_stats(cur, uid)
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        flask_app.logger.exception("[quit:create] %s", exc)
+        return fail(500, "添加失败")
+    finally:
+        conn.close()
+    return ok({
+        "ok": True,
+        "habit": {"id": habit_id, "title": title, "targetDays": target, "startAt": 0, "createdAt": now_ms, "sort": new_sort},
+        "stats": stats,
+    })
+
+
+@app.post("/api/quit/order")
+async def api_quit_order(request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    body = await json_body(request)
+    ids = body.get("ids")
+    if not isinstance(ids, list):
+        return fail(400, "参数错误")
+    ids = [str(i)[:40] for i in ids][:200]
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            for idx, habit_id in enumerate(ids):
+                cur.execute(
+                    "UPDATE quit_habits SET sort = %s WHERE id = %s AND user_id = %s",
+                    (idx, habit_id, uid),
+                )
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        flask_app.logger.exception("[quit:order] %s", exc)
+        return fail(500, "排序保存失败")
+    finally:
+        conn.close()
+    return ok({"ok": True})
+
+
+@app.post("/api/quit/{habit_id}/start")
+async def api_quit_start(habit_id: str, request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    now_ms = int(time.time() * 1000)
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM quit_habits WHERE id = %s AND user_id = %s LIMIT 1",
+                (habit_id, uid),
+            )
+            row = cur.fetchone()
+            if not row:
+                return fail(404, "习惯不存在")
+            if int(row["start_at"] or 0) <= 0:
+                cur.execute(
+                    "UPDATE quit_habits SET start_at = %s WHERE id = %s AND user_id = %s",
+                    (now_ms, habit_id, uid),
+                )
+            habit = quit_habit_json(row)
+            habit["startAt"] = int(row["start_at"] or 0) or now_ms
+            stats = quit_stats(cur, uid)
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        flask_app.logger.exception("[quit:start] %s", exc)
+        return fail(500, "开始失败")
+    finally:
+        conn.close()
+    return ok({"ok": True, "habit": habit, "stats": stats})
+
+
+@app.post("/api/quit/{habit_id}/fail")
+async def api_quit_fail(habit_id: str, request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    now_ms = int(time.time() * 1000)
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM quit_habits WHERE id = %s AND user_id = %s LIMIT 1",
+                (habit_id, uid),
+            )
+            row = cur.fetchone()
+            if not row:
+                return fail(404, "习惯不存在")
+            start_at = int(row["start_at"] or 0)
+            if start_at <= 0:
+                return fail(400, "请先开始坚持")
+            days = max(0, (now_ms - start_at) // 86400000)
+            cur.execute(
+                "INSERT INTO quit_failures (user_id, habit_id, title, days, failed_at) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (uid, habit_id, row["title"], days, now_ms),
+            )
+            # 记录一次失败后重新开始计时
+            cur.execute(
+                "UPDATE quit_habits SET start_at = %s WHERE id = %s AND user_id = %s",
+                (now_ms, habit_id, uid),
+            )
+            stats = quit_stats(cur, uid)
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        flask_app.logger.exception("[quit:fail] %s", exc)
+        return fail(500, "记录失败")
+    finally:
+        conn.close()
+    return ok({"ok": True, "days": int(days), "stats": stats})
+
+
+@app.delete("/api/quit/{habit_id}")
+async def api_quit_delete(habit_id: str, request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM quit_habits WHERE id = %s AND user_id = %s",
+                (habit_id, uid),
+            )
+            deleted = cur.rowcount > 0
+            if not deleted:
+                conn.rollback()
+                return fail(404, "习惯不存在")
+            stats = quit_stats(cur, uid)
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        flask_app.logger.exception("[quit:delete] %s", exc)
+        return fail(500, "删除失败")
+    finally:
+        conn.close()
+    return ok({"ok": True, "stats": stats})
+
+
+@app.get("/api/reminder_rules")
+async def api_reminder_rules_get(request: Request):
+    """返回当前用户所有提醒规则；未配置的 kind 用内置默认。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT kind, enabled, days, time_of_day, created_at, updated_at "
+                "FROM reminder_rules WHERE user_id = %s", (uid,),
+            )
+            rows = cur.fetchall()
+    finally:
+        conn.close()
+    data = {r["kind"]: {
+        "enabled": bool(int(r["enabled"] or 0)),
+        "days": int(r["days"]) if r.get("days") is not None else None,
+        "timeOfDay": (r.get("time_of_day") or "").strip() or None,
+    } for r in rows}
+    out = []
+    for kind in REMIND_KINDS:
+        meta = REMIND_KIND_META[kind]
+        row = data.get(kind, {"enabled": True, "days": None, "timeOfDay": None})
+        out.append({
+            "kind": kind,
+            "label": meta["label"],
+            "desc": meta["desc"],
+            "hasDays": meta["has_days"],
+            "hasTime": meta["has_time"],
+            "enabled": row["enabled"],
+            "days": row["days"],
+            "timeOfDay": row["timeOfDay"],
+        })
+    return ok({"rules": out})
+
+
+@app.put("/api/reminder_rules")
+async def api_reminder_rules_put(request: Request):
+    """批量 upsert 提醒规则：body.rules = [{kind, enabled, days?, timeOfDay?}]。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    payload = await json_body(request)
+    rules_in = payload.get("rules") or []
+    if not isinstance(rules_in, list) or not rules_in:
+        return fail(400, "rules 必须是非空数组")
+    now_ms = int(time.time() * 1000)
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            for r in rules_in:
+                kind = str(r.get("kind") or "").strip()
+                if kind not in REMIND_KINDS:
+                    continue
+                enabled = 1 if bool(r.get("enabled", True)) else 0
+                meta = REMIND_KIND_META[kind]
+                days_val = r.get("days")
+                days_val = int(days_val) if meta["has_days"] and days_val is not None and days_val != "" else None
+                tod_val = r.get("timeOfDay") or r.get("time_of_day")
+                tod_str = str(tod_val or "").strip() if meta["has_time"] else ""
+                # 校验 HH:MM 格式
+                if tod_str:
+                    if not re.match(r"^\d{2}:\d{2}$", tod_str):
+                        return fail(400, "{} timeOfDay 必须是 HH:MM".format(kind))
+                cur.execute(
+                    "INSERT INTO reminder_rules (user_id, kind, enabled, days, time_of_day, created_at, updated_at) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s) "
+                    "ON DUPLICATE KEY UPDATE enabled=VALUES(enabled), days=VALUES(days), "
+                    "time_of_day=VALUES(time_of_day), updated_at=VALUES(updated_at)",
+                    (uid, kind, enabled, days_val, tod_str or None, now_ms, now_ms),
+                )
+            cur.execute(
+                "SELECT kind, enabled, days, time_of_day FROM reminder_rules WHERE user_id = %s", (uid,),
+            )
+            rows = cur.fetchall()
+        conn.commit()
+    finally:
+        conn.close()
+    data = {r["kind"]: {
+        "enabled": bool(int(r["enabled"] or 0)),
+        "days": int(r["days"]) if r.get("days") is not None else None,
+        "timeOfDay": (r.get("time_of_day") or "").strip() or None,
+    } for r in rows}
+    out = []
+    for kind in REMIND_KINDS:
+        meta = REMIND_KIND_META[kind]
+        row = data.get(kind, {"enabled": True, "days": None, "timeOfDay": None})
+        out.append({
+            "kind": kind,
+            "label": meta["label"],
+            "desc": meta["desc"],
+            "hasDays": meta["has_days"],
+            "hasTime": meta["has_time"],
+            "enabled": row["enabled"],
+            "days": row["days"],
+            "timeOfDay": row["timeOfDay"],
+        })
+    return ok({"ok": True, "rules": out})
