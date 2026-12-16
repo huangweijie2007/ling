@@ -144,7 +144,9 @@ FLUSH PRIVILEGES;
 - [ ] 迁移演练：在测试库跑一次启动 + 回滚 + 再启动，记录输出
 - [ ] 存量数据回填（如从旧库导入）：user_id 归属方案执行前先备份（见 H）
 
-## E. cron 定时任务（4 个 cron_jobs.py 子命令 + 1 条 mysqldump 备份，共 5 条，频率/时刻 [待填]）
+## E. cron 定时任务（cron_jobs.py 现有 plan / memory 两个子命令 + 1 条 mysqldump 备份，频率/时刻 [待填]）
+
+> **口径说明（2026-12-16 核对）**：`cron_jobs.py` 实际只实现 `plan` 与 `memory` 两个子命令；`remind` 与 `clean` **尚未实现**，本文中相关条目已标注「待实现」，上线前不要启用，待补齐后再解注释。
 
 执行用户：`<部署用户>`（与 Web 应用同属者，能读 `/var/www/ling/.env`）。
 日志目录：先 `sudo mkdir -p /var/log/ling && sudo chown <部署用户> /var/log/ling`。
@@ -154,13 +156,15 @@ FLUSH PRIVILEGES;
 [待填] [待填] * * * <部署用户> cd /var/www/ling && /var/www/ling/.venv/bin/python3 cron_jobs.py plan >> /var/log/ling/plan.log 2>&1
 
 # 2. 提醒触发（建议每分钟：保证计划条目时间点与未打卡提醒的分钟级精度）
-[待填] * * * * <部署用户> cd /var/www/ling && /var/www/ling/.venv/bin/python3 cron_jobs.py remind >> /var/log/ling/remind.log 2>&1
+# 【待实现】cron_jobs.py 尚无 remind 子命令，先不要启用：
+# [待填] * * * * <部署用户> cd /var/www/ling && /var/www/ling/.venv/bin/python3 cron_jobs.py remind >> /var/log/ling/remind.log 2>&1
 
 # 3. 记忆维护（建议每日：收尾超期会话生成摘要 + 周度画像每周一自动生成）
 [待填] [待填] * * * <部署用户> cd /var/www/ling && /var/www/ling/.venv/bin/python3 cron_jobs.py memory >> /var/log/ling/memory.log 2>&1
 
 # 4. 通知清理（建议每周；保留期默认 30 天，.env NOTIFY_RETENTION_DAYS 可配）
-[待填] [待填] * * [待填] <部署用户> cd /var/www/ling && /var/www/ling/.venv/bin/python3 cron_jobs.py clean >> /var/log/ling/clean.log 2>&1
+# 【待实现】cron_jobs.py 尚无 clean 子命令，先不要启用：
+# [待填] [待填] * * [待填] <部署用户> cd /var/www/ling && /var/www/ling/.venv/bin/python3 cron_jobs.py clean >> /var/log/ling/clean.log 2>&1
 
 # 5. 数据库备份（建议每日凌晨；7 份滚动由 find -mtime 清理）
 [待填] [待填] * * * <部署用户> mysqldump --defaults-extra-file=/etc/ling/backup.my.cnf <数据库名> | gzip > /var/backups/ling/ling-$(date +\%F).sql.gz && find /var/backups/ling -name 'ling-*.sql.gz' -mtime +7 -delete
@@ -184,7 +188,7 @@ password="<数据库口令>"
 | 配置项 | 含义 | 代码现状 / 备注 | 值 |
 |---|---|---|---|
 | 轮询间隔 | 前端拉取未读通知的周期 | app.js `NOTIFY_POLL_MS` 常量，默认 30000ms | [待填] |
-| 通知保留天数 | 超期通知由 cron clean 删除 | .env `NOTIFY_RETENTION_DAYS`，默认 30 | [待填] |
+| 通知保留天数 | 超期通知由 cron clean 删除 | .env `NOTIFY_RETENTION_DAYS`，默认 30；**clean 子命令待实现，当前无自动清理** | [待填] |
 | 单用户通知上限 | 列表接口分页上限 | 现状 limit≤50/次，无总量上限；如需总量上限需新增 cron 收口 | [待填] |
 | 通知类型清单 | 触达来源 | task_start / task_end_near / task_not_checked / plan_item / plan_ready / system | 固定 6 类 |
 | 未读角标行为 | 展示与清除 | 点击单条标记已读并跳转关联板块；「全部已读」一键清零；401 停止轮询 | 固定行为 |
@@ -249,14 +253,14 @@ gunzip < /var/backups/ling/ling-<日期>.sql.gz | mysql -h127.0.0.1 -u<数据库
 
 1. **双账号隔离交叉验证**：注册 A/B → A 建任务/打卡/通知后，B 的 GET /api/tasks、/api/notifications、复盘统计均看不到 A 数据；A 的会话凭证访问 B 资源返回 401/403；未登录一律 401
 2. **Agent 各用例**：问今日任务（T1）/ 建任务（T2）/ 改任务（T3）/ 复盘本周本月（T4）/ 记忆（L2/L3/L4）/ 5 轮工具上限收尾
-3. **通知收发**：cron remind 实跑 → 铃铛角标 +1 → 点击跳转 → 标记已读 -1 → 全部已读；重复触发不重复通知
-4. **cron dry-run**：`plan / remind / memory / clean` 四个子命令各跑一次 `--dry-run`，核对 JSON 行日志后实跑一次
+3. **通知收发**：cron remind 实跑（**remind 待实现，补齐后执行**）→ 铃铛角标 +1 → 点击跳转 → 标记已读 -1 → 全部已读；重复触发不重复通知
+4. **cron dry-run**：`cron_jobs.py` 现有子命令 `plan` / `memory` 各跑一次 `--dry-run`，核对 JSON 行日志后实跑一次；`remind` / `clean` 待实现后再补跑
 5. **备份恢复演练**：mysqldump 备份 → 测试库恢复 → 抽查 users/tasks/notifications 行数一致
 6. **HTTPS 与登录**：HTTPS 访问、登录/登出、`SESSION_COOKIE_SECURE=1` 下浏览器 cookie Secure 属性生效
 7. **key 加密验收（附录A，2026-12-04 已在本地库全部通过，上线后复跑）**：
    - a) 密文 roundtrip：save → 库中 ciphertext 为 base64(nonce‖ct‖tag) 且无明文片段 → load 解密还原一致；AAD 换用途/归属解密必须失败
    - b) 存量 `enc:v1:` 密文仍可解（双读兼容）；`rotate_master_key.py --dry-run` 与实跑各一次后解密一致（verify_ok=true）
-   - c) 初始导入后 `.env` 无 DEEPSEEK_API_KEY/AI_API_KEY 明文；coach SSE 冒烟正常（meta/delta/done，走 api_keys 系统默认 key）；`cron_jobs.py plan` 实跑与 `remind --dry-run` 冒烟正常
+   - c) 初始导入后 `.env` 无 DEEPSEEK_API_KEY/AI_API_KEY 明文；coach SSE 冒烟正常（meta/delta/done，走 api_keys 系统默认 key）；`cron_jobs.py plan` 与 `memory` 的 `--dry-run` 冒烟正常（`remind` / `clean` 待实现）
    - d) `grep` 代码库无 key/口令残留；接口响应（仅 keyHint 掩码）、页面、运行日志无明文
    - e) 遗留 user_settings.ai_key 读取时一次性迁移入 api_keys 且旧值清空；AI 配置 UI 保存（save_api_key 路径）与掩码回显（keyHint）正常；clear 语义 = 删除该用户 api_keys 行并清空遗留字段
 
