@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import server  # noqa: E402  复用连接/密钥解析/T1 工具/记忆/画像生成（app.run 受 __main__ 保护）
+from fastapi_app.core import logic as server  # noqa: E402  复用连接/密钥解析/T1 工具/记忆/画像生成
 
 # 提醒内置默认（用户在 reminder_rules 表配置后按用户配置覆盖）
 DEFAULT_END_NEAR_DAYS = 3

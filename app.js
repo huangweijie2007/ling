@@ -5218,6 +5218,7 @@
     assistantState.status = sess.status === "ended" ? "ended" : "active";
     assistantState.messages = [];
     clearAssistantImage();  // 切换会话不保留上一个会话的待发图片
+    cancelSpeech();  // 切换会话停止朗读
     assistantSaveSid(sess.id);
     var box = $("#assistantMessages");
     if (box) box.innerHTML = "";
@@ -5311,6 +5312,7 @@
     var text = String(raw || "").trim();
     var img = assistantImage || "";
     if ((!text && !img) || assistantState.busy) return;
+    cancelSpeech();  // 新发送先停掉上一段朗读
     var input = $("#assistantInput");
     var send = $("#assistantSend");
     assistantState.messages.push({ role: "user", content: text });
@@ -5391,6 +5393,7 @@
         setAssistantHint("");
         refreshAssistantViews();
         assistantLoadSessions();  // 新会话落库/标题更新后刷新列表
+        if (reply) speakAssistantReply(reply);  // 回复定稿后朗读（含图片识别结果）
         if (img) clearAssistantImage();  // 发送成功才清空待发图片
       } else if (event === "error") {
         var failMsg = (data && data.message) || "生成失败，请稍后再试。";
@@ -5587,6 +5590,71 @@
     });
   }
 
+  /* ---------- 朗读回复（Web Speech Synthesis，纯前端、无后端依赖） ---------- */
+  var ASSISTANT_TTS_KEY = "ridebook.tts";
+  var assistantTtsOn = true;
+
+  function ttsSupported() {
+    return typeof window.speechSynthesis !== "undefined" &&
+      typeof window.SpeechSynthesisUtterance === "function";
+  }
+
+  // 只取可朗读的纯文本：去掉代码块、链接、 markdown 记号，避免读出符号
+  function ttsText(raw) {
+    var s = String(raw || "");
+    s = s.replace(/```[\s\S]*?```/g, " 代码块已省略。");
+    s = s.replace(/`([^`]*)`/g, "$1");
+    s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, "");
+    s = s.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+    s = s.replace(/https?:\/\/\S+/g, "");
+    s = s.replace(/[#>*_~|]/g, "");
+    s = s.replace(/^[\s\-•]+/gm, "");
+    s = s.replace(/\s+/g, " ").trim();
+    return s.slice(0, 600);  // 最长读 600 字，避免长清单读太久
+  }
+
+  function cancelSpeech() {
+    if (!ttsSupported()) return;
+    try { window.speechSynthesis.cancel(); } catch (e) { /* 忽略 */ }
+  }
+
+  function speakAssistantReply(reply) {
+    if (!assistantTtsOn || !ttsSupported()) return;
+    var text = ttsText(reply);
+    if (!text) return;
+    try {
+      window.speechSynthesis.cancel();  // 上一段直接停
+      var u = new window.SpeechSynthesisUtterance(text);
+      u.lang = "zh-CN";
+      u.rate = 1;
+      window.speechSynthesis.speak(u);
+    } catch (e) { /* 朗读失败不影响文字回复 */ }
+  }
+
+  function setAssistantTts(on) {
+    assistantTtsOn = !!on;
+    try { localStorage.setItem(ASSISTANT_TTS_KEY, assistantTtsOn ? "1" : "0"); } catch (e) { /* 忽略 */ }
+    var btn = $("#assistantTtsBtn");
+    if (btn) {
+      btn.classList.toggle("is-on", assistantTtsOn);
+      btn.setAttribute("aria-pressed", assistantTtsOn ? "true" : "false");
+      btn.title = assistantTtsOn ? "朗读已开启" : "朗读已关闭";
+    }
+    if (!assistantTtsOn) cancelSpeech();
+  }
+
+  function initAssistantTts() {
+    var btn = $("#assistantTtsBtn");
+    var saved = null;
+    try { saved = localStorage.getItem(ASSISTANT_TTS_KEY); } catch (e) { /* 忽略 */ }
+    setAssistantTts(saved === null ? true : saved === "1");  // 默认开
+    if (!ttsSupported()) {
+      if (btn) { btn.disabled = true; btn.title = "当前浏览器不支持朗读"; }
+      return;  // 静默降级：文字与图片功能不受影响
+    }
+    if (btn) btn.addEventListener("click", function () { setAssistantTts(!assistantTtsOn); });
+  }
+
   function initAssistant() {
     assistantPlanPanel = $("#assistantPlanPanel");
     var form = $("#assistantForm");
@@ -5609,6 +5677,7 @@
     });
     initVoiceInput(input, $("#assistantMic"), setAssistantHint);
     initAssistantImage();
+    initAssistantTts();
 
     var chips = $("#assistantChips");
     if (chips) {
@@ -5696,6 +5765,7 @@
     // 结束会话（L3）：生成摘要与档案更新后关闭当前会话；会话保留在列表可回看
     var endBtn = $("#assistantEnd");
     if (endBtn) endBtn.addEventListener("click", function () {
+      cancelSpeech();  // 结束会话停止朗读
       if (!assistantState.sessionId) {
         setAssistantHint("当前没有进行中的会话。");
         return;
@@ -5729,6 +5799,7 @@
       assistantState.status = "active";
       assistantState.messages = [];
       clearAssistantImage();  // 新建会话清空待发图片
+      cancelSpeech();  // 新建会话停止朗读
       assistantSaveSid("");
       var box = $("#assistantMessages");
       if (box) box.innerHTML = "";

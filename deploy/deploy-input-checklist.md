@@ -14,9 +14,9 @@
 | A-3 | HTTPS 证书 | Let's Encrypt 签发 | `certbot certonly --standalone -d app.example.com` | 证书签发自动续期；`SESSION_COOKIE_SECURE=1` 必须 HTTPS | A 节 L11 |
 | A-4 | 部署用户 | 低权系统账号 | `ling`（或专用 `ling_deploy`） | `useradd -m -s /bin/bash ling`；与代码目录属者一致，能读 `.env` | 待填写表 / A 节 L14 |
 | A-5 | 代码目录 | 应用根目录 | `/var/www/ling` | 约定值，若不同需调整 systemd / cron 路径 | 待填写表 |
-| A-6 | 应用端口 | gunicorn 监听 | `5500`（默认） | systemd 模板 `<应用端口>`；反代 443 → 此端口 | 待填写表 / systemd 模板 L34/51 |
-| A-7 | worker 数 | gunicorn workers | `2`（SSE 长连接 ≥ 2 起步） | systemd 模板 `<worker数>` | 待填写表 / systemd 模板 L51 |
-| A-8 | 超时秒 | gunicorn timeout（SSE 建议 ≥ 120） | `120` | systemd 模板 `<超时秒>` | 待填写表 / systemd 模板 L51 |
+| A-6 | 应用端口 | uvicorn 监听 | `5500`（默认） | systemd 模板 `<应用端口>`；反代 443 → 此端口 | 待填写表 / systemd 模板 L34/51 |
+| A-7 | worker 数 | uvicorn workers | `2`（SSE 长连接 ≥ 2 起步） | systemd 模板 `<worker数>` | 待填写表 / systemd 模板 L51 |
+| A-8 | 超时秒 | uvicorn timeout-keep-alive（SSE 建议 ≥ 120） | `120` | systemd 模板 `<超时秒>` | 待填写表 / systemd 模板 L51 |
 
 ## B. 数据库（填回清单 C/D 节 + 待填写表）
 
@@ -31,7 +31,7 @@
 
 | # | 配置项 | 含义 | 示例格式 | 怎么拿 / 怎么生成 | 放回 |
 |---|---|---|---|---|---|
-| C-1 | SESSION_SECRET | Flask 会话签名密钥（≥ 48 字符） | 64 位 hex 随机串 | `openssl rand -hex 32` | `.env SESSION_SECRET` |
+| C-1 | SESSION_SECRET | 会话签名密钥（≥ 48 字符） | 64 位 hex 随机串 | `openssl rand -hex 32` | `.env SESSION_SECRET` |
 | C-2 | SESSION_COOKIE_SECURE | HTTPS 就绪后设 1 | `0`（HTTPS 部署后改 `1`） | 手动填；HTTPS 未就绪填 0 | `.env` |
 | C-3 | KEY_ENCRYPTION_KEY | API key 加密主密钥（32 字节 base64） | base64 编码的 32 字节随机 | `openssl rand -base64 32` | `.env KEY_ENCRYPTION_KEY`；**chmod 600 与 .env 同步** |
 | C-4 | DEEPSEEK_API_KEY（过渡） | 临时填进 .env、跑 `import_api_key.py` 后脚本自动删除 | `sk-…`（deepseek 控制台签发） | 首次部署：临时填 → 跑脚本 → 脚本自动删明文行；**目标态 .env 不含任何 API key 行** | 过渡期 .env / 导入后清空 |

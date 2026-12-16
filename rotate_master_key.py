@@ -54,7 +54,7 @@ def main():
     ap.add_argument("--new-key-file", default=None, help="新主密钥文件（内容为 32 字节 base64 一行）")
     args = ap.parse_args()
 
-    import server  # noqa: E402  复用加解密函数与 DB 连接；load_env(.env) 提供旧主密钥
+    from fastapi_app.core import logic as server  # noqa: E402  复用加解密函数与 DB 连接
 
     new_master = load_new_master(args)
     old_master = os.environ.get("KEY_ENCRYPTION_KEY", "").strip()
