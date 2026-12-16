@@ -7,10 +7,11 @@
 - 会话 cookie 复用 Flask 的签名 serializer（core/session.py），迁移期前端无感；
 - Flask server.py 继续保留运行，直到四批迁移全部验收通过。
 """
+import json
 import re
 import time
 import uuid
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlparse
@@ -22,6 +23,7 @@ from starlette.concurrency import run_in_threadpool
 
 from server import (
     AI_SESSIONS_COLS,
+    ASSISTANT_SYSTEM_PROMPT,
     AVATAR_TYPES,
     DARK_BGS,
     DEFAULT_DARK_BG,
@@ -34,7 +36,10 @@ from server import (
     REGISTER_MODE,
     REMIND_KIND_META,
     REMIND_KINDS,
+    SECTION_LABELS,
     SECTIONS,
+    SESSION_HISTORY_LIMIT,
+    TASK_ACTIONS,
     THEMES,
     UPLOAD_DIR,
     USERNAME_RE,
@@ -42,11 +47,14 @@ from server import (
     ai_complete,
     ai_config,
     ai_config_payload,
+    assistant_context,
     check_password_hash,
+    clean_assistant_actions,
     clean_task,
     connect,
     ensure_user_settings,
     finalize_session,
+    find_task,
     hash_password,
     normalize_nav_hidden,
     normalize_nav_order,
@@ -1149,3 +1157,325 @@ async def api_ai_sessions_list(request: Request):
     if has_more:
         resp["nextBeforeId"] = sessions[-1]["id"] if sessions else ""
     return ok(resp)
+
+
+# ---------------- ③-a 余量：assistant chat/exec、session 详情、memory ----------------
+@app.post("/api/assistant/chat")
+async def api_assistant_chat(request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    cfg = ai_config(uid)
+    if not cfg["key"]:
+        return fail(503, "AI 尚未配置：请在设置 → AI 助手模型里填写 API Key，或配置服务端豆包密钥")
+
+    body = await json_body(request)
+    raw = body.get("messages")
+    if not isinstance(raw, list) or not raw:
+        return fail(400, "请先说说你的目标")
+
+    messages = []
+    for item in raw[-12:]:
+        if not isinstance(item, dict):
+            continue
+        role = str(item.get("role") or "")
+        content = str(item.get("content") or "").strip()[:4000]
+        if role in ("user", "assistant") and content:
+            messages.append({"role": role, "content": content})
+    if not messages or messages[-1]["role"] != "user":
+        return fail(400, "请先说说你的目标")
+
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            context = assistant_context(cur, uid)
+    finally:
+        conn.close()
+
+    system = ASSISTANT_SYSTEM_PROMPT + "\n" + context
+    try:
+        reply = await run_in_threadpool(
+            ai_complete,
+            [{"role": "system", "content": system}] + messages,
+            cfg=cfg,
+        )
+    except RuntimeError as exc:
+        return fail(502, str(exc))
+
+    plan = parse_assistant_json(reply)
+    return ok({
+        "reply": plan["reply"],
+        "actions": clean_assistant_actions(plan["actions"]),
+    })
+
+
+@app.post("/api/assistant/exec")
+async def api_assistant_exec(request: Request):
+    """执行助手给出的动作；写数据的动作在后端完成，界面动作交给前端。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    body = await json_body(request)
+    actions = clean_assistant_actions(body.get("actions"))
+    if not actions:
+        return fail(400, "没有可执行的操作")
+
+    done = []
+    client = []
+    settings_changed = False
+    stats = None
+
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            now_ms = int(time.time() * 1000)
+            today_start = int(datetime.combine(date.today(), datetime.min.time()).timestamp() * 1000)
+            for i, action in enumerate(actions):
+                kind = action["type"]
+                if kind == "create_task":
+                    cur.execute(
+                        "SELECT MIN(sort) AS s FROM tasks WHERE user_id = %s",
+                        (uid,),
+                    )
+                    min_sort = (cur.fetchone() or {}).get("s")
+                    sort = (int(min_sort) - 1) if min_sort is not None else 0
+                    cur.execute(
+                        "INSERT INTO tasks "
+                        "(id, user_id, section, title, days, minutes, unit, mode, done, last_done_at, "
+                        "created_at, sort, start_date, end_date) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, 'day', %s, 0, 0, %s, %s, %s, %s)",
+                        (
+                            "ai-" + uuid.uuid4().hex[:12], uid, action["section"], action["title"],
+                            action["days"], action["minutes"], action["mode"], now_ms + i, sort,
+                            date.today(),
+                            date.today() + timedelta(days=max(0, action["days"] - 1)),
+                        ),
+                    )
+                    done.append({
+                        "type": kind,
+                        "text": "已新建{}任务「{}」".format(
+                            SECTION_LABELS[action["section"]], action["title"]),
+                    })
+                elif kind in TASK_ACTIONS:
+                    row = find_task(cur, uid, action["title"], action.get("section"))
+                    if not row:
+                        done.append({"type": kind, "text": "没找到任务「{}」".format(action["title"]), "ok": False})
+                        continue
+                    if kind == "complete_task":
+                        if int(row["done"]) >= int(row["days"]):
+                            done.append({"type": kind, "text": "「{}」已经完成全部目标".format(row["title"]), "ok": False})
+                            continue
+                        if int(row["last_done_at"] or 0) >= today_start:
+                            done.append({"type": kind, "text": "「{}」今天已经完成过".format(row["title"]), "ok": False})
+                            continue
+                        cur.execute(
+                            "UPDATE tasks SET done = done + 1, last_done_at = %s, "
+                            "done_dates = CONCAT_WS(',', NULLIF(done_dates, ''), %s) "
+                            "WHERE id = %s AND user_id = %s",
+                            (now_ms, date.today().isoformat(), row["id"], uid),
+                        )
+                        record_daily_progress(cur, uid, row["section"], row, 1)
+                        done.append({"type": kind, "text": "已完成一次「{}」".format(row["title"])})
+                    elif kind == "delete_task":
+                        cur.execute("DELETE FROM tasks WHERE id = %s AND user_id = %s", (row["id"], uid))
+                        done.append({"type": kind, "text": "已删除任务「{}」".format(row["title"])})
+                    else:
+                        sets = []
+                        args = []
+                        if action.get("newTitle"):
+                            sets.append("title = %s")
+                            args.append(action["newTitle"])
+                        for field in ("days", "minutes", "mode"):
+                            if field in action:
+                                sets.append(field + " = %s")
+                                args.append(action[field])
+                        if not sets:
+                            continue
+                        cur.execute(
+                            "UPDATE tasks SET {} WHERE id = %s AND user_id = %s".format(", ".join(sets)),
+                            tuple(args + [row["id"], uid]),
+                        )
+                        done.append({"type": kind, "text": "已更新任务「{}」".format(row["title"])})
+                elif kind == "set_theme":
+                    ensure_user_settings(cur, uid)
+                    cur.execute(
+                        "UPDATE user_settings SET theme = %s WHERE user_id = %s",
+                        (action["theme"], uid),
+                    )
+                    settings_changed = True
+                    done.append({
+                        "type": kind,
+                        "text": "已切换到{}主题".format("亮色" if action["theme"] == "light" else "暗色"),
+                    })
+                    client.append({"type": "theme", "theme": action["theme"]})
+                elif kind == "set_background":
+                    column = "bg_light" if action["bg"].startswith("light-") else "bg_dark"
+                    ensure_user_settings(cur, uid)
+                    cur.execute(
+                        "UPDATE user_settings SET {} = %s WHERE user_id = %s".format(column),
+                        (action["bg"], uid),
+                    )
+                    settings_changed = True
+                    done.append({"type": kind, "text": "已更换背景为 {}".format(action["bg"])})
+                    client.append({"type": "background", "bg": action["bg"]})
+                elif kind == "navigate":
+                    client.append({"type": kind, "target": action["target"]})
+                elif kind == "open_checkins":
+                    client.append({"type": kind, "kind": action["kind"]})
+            stats = progress_stats(cur, uid)
+            cur.execute(
+                "SELECT theme, bg_dark, bg_light FROM user_settings WHERE user_id = %s LIMIT 1",
+                (uid,),
+            )
+            pref = cur.fetchone() or {}
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        flask_app.logger.exception("[assistant:exec] %s", exc)
+        return fail(500, "执行操作失败")
+    finally:
+        conn.close()
+
+    payload = {
+        "ok": True,
+        "done": done,
+        "client": client,
+        "stats": stats,
+    }
+    if settings_changed:
+        payload["settings"] = {
+            "theme": pref.get("theme") or "dark",
+            "bgDark": pref.get("bg_dark") or DEFAULT_DARK_BG,
+            "bgLight": pref.get("bg_light") or DEFAULT_LIGHT_BG,
+        }
+    return ok(payload)
+
+
+@app.get("/api/ai/session")
+async def api_ai_session_get(request: Request):
+    """会话消息：不带 id 回最近一次进行中的会话；带 id 返回指定会话（含 truncated）。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    want_id = str(request.query_params.get("id") or "").strip()[:40]
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            if want_id:
+                cur.execute(
+                    "SELECT " + AI_SESSIONS_COLS + " FROM ai_sessions "
+                    "WHERE id = %s AND user_id = %s LIMIT 1",
+                    (want_id, uid),
+                )
+                sess = cur.fetchone()
+                if not sess:
+                    return fail(404, "会话不存在")
+                cur.execute(
+                    "SELECT COUNT(*) AS n FROM ai_messages WHERE session_id = %s AND user_id = %s",
+                    (sess["id"], uid),
+                )
+                total = int((cur.fetchone() or {}).get("n") or 0)
+                cur.execute(
+                    "SELECT role, content, tools, created_at FROM ai_messages "
+                    "WHERE session_id = %s AND user_id = %s ORDER BY id DESC LIMIT %s",
+                    (sess["id"], uid, SESSION_HISTORY_LIMIT),
+                )
+                msgs = list(reversed(cur.fetchall()))
+            else:
+                cur.execute(
+                    "SELECT " + AI_SESSIONS_COLS + " FROM ai_sessions "
+                    "WHERE user_id = %s AND status = 'active' "
+                    "ORDER BY updated_at DESC LIMIT 1",
+                    (uid,),
+                )
+                sess = cur.fetchone()
+                msgs = []
+                total = 0
+                if sess:
+                    cur.execute(
+                        "SELECT COUNT(*) AS n FROM ai_messages WHERE session_id = %s AND user_id = %s",
+                        (sess["id"], uid),
+                    )
+                    total = int((cur.fetchone() or {}).get("n") or 0)
+                    cur.execute(
+                        "SELECT role, content, tools, created_at FROM ai_messages "
+                        "WHERE session_id = %s AND user_id = %s ORDER BY id DESC LIMIT 30",
+                        (sess["id"], uid),
+                    )
+                    msgs = list(reversed(cur.fetchall()))
+    finally:
+        conn.close()
+    messages = []
+    for m in msgs:
+        try:
+            tools = json.loads(m["tools"]) if m.get("tools") else None
+        except ValueError:
+            tools = None
+        messages.append({
+            "role": m["role"],
+            "content": m["content"] or "",
+            "tools": tools,
+            "createdAt": m["created_at"],
+        })
+    session_out = None
+    if sess:
+        session_out = {
+            "id": sess["id"],
+            "title": str(sess.get("title") or "").strip() or "新会话",
+            "status": sess.get("status", "active"),
+            "createdAt": sess["created_at"],
+            "updatedAt": sess["updated_at"],
+            "messageCount": total,
+        }
+    resp = {"session": session_out, "messages": messages}
+    if want_id:
+        resp["total"] = total
+        resp["truncated"] = total > len(messages)
+    return ok(resp)
+
+
+@app.get("/api/ai/memory")
+async def api_ai_memory(request: Request):
+    """当前用户的长期记忆：L2 档案 + L3 摘要 + L4 周度画像。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT content FROM ai_memories WHERE user_id = %s AND kind = 'profile' "
+                "ORDER BY id DESC LIMIT 1",
+                (uid,),
+            )
+            profile = str((cur.fetchone() or {}).get("content") or "")
+            cur.execute(
+                "SELECT title, content, session_id, created_at FROM ai_memories "
+                "WHERE user_id = %s AND kind = 'summary' ORDER BY id DESC LIMIT 10",
+                (uid,),
+            )
+            summaries = cur.fetchall()
+            cur.execute(
+                "SELECT title, content, created_at FROM ai_memories "
+                "WHERE user_id = %s AND kind = 'weekly' ORDER BY id DESC LIMIT 3",
+                (uid,),
+            )
+            weeklies = cur.fetchall()
+    finally:
+        conn.close()
+    return ok({
+        "profile": profile,
+        "summaries": [
+            {
+                "title": r["title"],
+                "content": r["content"],
+                "sessionId": r.get("session_id"),
+                "createdAt": r["created_at"],
+            }
+            for r in summaries
+        ],
+        "weeklies": [
+            {"title": r["title"], "content": r["content"], "createdAt": r["created_at"]}
+            for r in weeklies
+        ],
+    })
