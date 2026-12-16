@@ -25,13 +25,12 @@ cd /var/www/ling
 python3 -m venv .venv
 .venv/bin/pip install -U pip
 .venv/bin/pip install -r requirements.txt
-.venv/bin/pip install gunicorn
 
 # 3. 首次启动验证（前台跑一次，确认建表与 .env 读取正常，Ctrl+C 退出）
-.venv/bin/python server.py
+.venv/bin/python -m fastapi_app.main
 
-# 4. gunicorn 手动验证（SSE 长连接：worker 2 起步 + 显式超时）
-.venv/bin/gunicorn -w 2 --timeout 120 -b 127.0.0.1:<应用端口> server:app
+# 4. uvicorn 手动验证（SSE 长连接：workers 2 起步 + 显式超时）
+.venv/bin/uvicorn fastapi_app.main:app --host 127.0.0.1 --port <应用端口> --workers 2 --timeout-keep-alive 120
 
 # 5. systemd 单元（守护 + 开机自启）：写入 /etc/systemd/system/ling.service
 ```
@@ -48,7 +47,7 @@ Type=simple
 User=<部署用户>
 WorkingDirectory=/var/www/ling
 EnvironmentFile=/var/www/ling/.env
-ExecStart=/var/www/ling/.venv/bin/gunicorn -w <worker数> --timeout <超时秒> -b 127.0.0.1:<应用端口> server:app
+ExecStart=/var/www/ling/.venv/bin/uvicorn fastapi_app.main:app --host 127.0.0.1 --port <应用端口> --workers <worker数> --timeout-keep-alive <超时秒>
 Restart=always
 RestartSec=3
 
@@ -269,9 +268,9 @@ gunzip < /var/backups/ling/ling-<日期>.sql.gz | mysql -h127.0.0.1 -u<数据库
 | 服务器 IP | 云主机公网 IP | 203.0.113.10 | |
 | 部署用户 | cron/systemd/文件属主 | ling | |
 | 代码目录 | 应用根目录 | /var/www/ling | |
-| 应用端口 | gunicorn 监听 | 5500 | |
-| worker 数 | gunicorn workers | 2 | |
-| 超时秒 | gunicorn timeout（SSE 建议≥120） | 120 | |
+| 应用端口 | uvicorn 监听 | 5500 | |
+| worker 数 | uvicorn workers | 2 | |
+| 超时秒 | uvicorn timeout-keep-alive（SSE 建议≥120） | 120 | |
 | 数据库名 | MySQL 库名 | ling | |
 | 数据库账号 | 应用连接账号 | ling_app | |
 | 数据库口令 | 应用连接口令 | （强随机，离线保存） | |

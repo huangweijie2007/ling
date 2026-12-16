@@ -569,6 +569,13 @@ async def api_tasks_put(section: str, request: Request):
                     record_daily_progress(cur, uid, section, t, done_delta)
             stats = progress_stats(cur, uid)
         conn.commit()
+    except pymysql.err.IntegrityError as exc:  # noqa: BLE001
+        conn.rollback()
+        code = exc.args[0] if exc.args else 0
+        if code == 1062:
+            return fail(409, "任务 ID 冲突，请刷新后重试")
+        _LOG.exception("[tasks:put] %s", exc)
+        return fail(500, "保存任务失败")
     except Exception as exc:  # noqa: BLE001
         conn.rollback()
         _LOG.exception("[tasks:put] %s", exc)
