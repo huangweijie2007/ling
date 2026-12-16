@@ -7,6 +7,7 @@
 - 会话 cookie 复用 Flask 的签名 serializer（core/session.py），迁移期前端无感；
 - Flask server.py 继续保留运行，直到四批迁移全部验收通过。
 """
+import hashlib
 import json
 import re
 import time
@@ -20,17 +21,22 @@ import pymysql
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from starlette.concurrency import run_in_threadpool
-from starlette.responses import StreamingResponse
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.responses import FileResponse, RedirectResponse, StreamingResponse
+from starlette.responses import Response as SResponse
 
 from server import (
     AI_SESSIONS_COLS,
     ASSISTANT_SYSTEM_PROMPT,
     AVATAR_TYPES,
+    BLOCKED_FILES,
+    BLOCKED_PREFIX,
     COACH_SYSTEM_PROMPT,
     COACH_TOOLS,
     DARK_BGS,
     DEFAULT_DARK_BG,
     DEFAULT_LIGHT_BG,
+    FEATURE_SECTIONS,
     GYM_TASK_PREFIX,
     IMAGE_VISION_FAIL_TEXT,
     LIGHT_BGS,
@@ -42,9 +48,11 @@ from server import (
     REGISTER_MODE,
     REMIND_KIND_META,
     REMIND_KINDS,
+    ROOT,
     SECTION_LABELS,
     SECTIONS,
     SESSION_HISTORY_LIMIT,
+    STATIC_EXT,
     TASK_ACTIONS,
     THEMES,
     UPLOAD_DIR,
@@ -68,6 +76,7 @@ from server import (
     find_task,
     generate_periodic_report,
     hash_password,
+    index_response,
     normalize_nav_hidden,
     normalize_nav_order,
     progress_stats,
@@ -87,6 +96,10 @@ from .core.http import fail, json_body, ok
 from .core.session import clear_session, resolve, set_session
 
 app = FastAPI(title="凌时 FastAPI", version="0.1.0", docs_url=None, redoc_url=None, openapi_url=None)
+
+# 与 Flask after_request 等价：文本响应 ≥700 字节做 gzip（level 6）。
+# Starlette 的 GZipMiddleware 会自动跳过 text/event-stream，SSE 不受影响。
+app.add_middleware(GZipMiddleware, minimum_size=700, compresslevel=6)
 
 
 @app.exception_handler(RequestValidationError)
@@ -1820,3 +1833,70 @@ async def api_ai_plan_get(request: Request):
             "createdAt": row["created_at"],
         },
     })
+
+
+# ---------------- ④ 静态资源与 uploads ----------------
+def _as_starlette(fresp):
+    """把 Flask Response（如 index_response）转成 Starlette Response。"""
+    return SResponse(
+        fresp.get_data(),
+        status_code=fresp.status_code,
+        headers={k: v for k, v in fresp.headers.items()},
+    )
+
+
+@app.get("/uploads/avatars/{filename:path}")
+async def avatar_file(filename: str):
+    target = (UPLOAD_DIR / filename).resolve()
+    try:
+        target.relative_to(UPLOAD_DIR.resolve())
+    except ValueError:
+        return fail(404, "资源不存在")
+    if not target.is_file():
+        return fail(404, "资源不存在")
+    return FileResponse(str(target), headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/")
+async def static_root():
+    return _as_starlette(index_response())
+
+
+@app.get("/{path:path}")
+async def static_file(path: str, request: Request):
+    path = path.replace("\\", "/").strip("/")
+    if path in ("", "index.html"):
+        return _as_starlette(index_response())
+    # /study、/calendar 这样的路径直接进入对应功能
+    if path in FEATURE_SECTIONS:
+        return RedirectResponse("/?section=" + path, status_code=302)
+    if path in BLOCKED_FILES or path.startswith(BLOCKED_PREFIX):
+        return fail(404, "资源不存在")
+    suffix = Path(path).suffix.lower()
+    if suffix not in STATIC_EXT:
+        return fail(404, "资源不存在")
+    # 文本资源自行读取，便于 gzip 压缩并带 ETag 校验
+    if suffix in (".css", ".js"):
+        full = (ROOT / path).resolve()
+        try:
+            full.relative_to(ROOT.resolve())
+        except ValueError:
+            return fail(404, "资源不存在")
+        try:
+            data = full.read_bytes()
+        except OSError:
+            return fail(404, "资源不存在")
+        # Flask generate_etag 使用 SHA1（不是 MD5），这里对齐
+        etag = '"' + hashlib.sha1(data).hexdigest() + '"'
+        headers = {
+            "ETag": etag,
+            "Cache-Control": "public, max-age=300",
+            "Content-Type": ("text/css; charset=utf-8" if suffix == ".css"
+                            else "application/javascript; charset=utf-8"),
+        }
+        if request.headers.get("if-none-match") == etag:
+            return SResponse(status_code=304, headers=headers)
+        return SResponse(data, status_code=200, headers=headers)
+    if suffix in (".html", ".json"):
+        return FileResponse(str((ROOT / path)), headers={"Cache-Control": "no-cache, max-age=0"})
+    return FileResponse(str((ROOT / path)), headers={"Cache-Control": "public, max-age=86400"})
