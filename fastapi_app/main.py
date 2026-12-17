@@ -50,8 +50,6 @@ from .core.logic import (
     PASSWORD_MIN_LEN,
     PORT,
     REGISTER_MODE,
-    REMIND_KIND_META,
-    REMIND_KINDS,
     ROOT,
     SECTION_LABELS,
     SECTIONS,
@@ -667,7 +665,7 @@ async def api_tasks_put(section: str, request: Request):
     return ok({"ok": True, "tasks": cleaned, "stats": stats})
 
 
-# ---------------- ②-b 坚持（quit）与提醒规则 ----------------
+# ---------------- ②-b 坚持（quit） ----------------
 @app.get("/api/quit")
 async def api_quit_get(request: Request):
     uid, err = resolve(request)
@@ -875,108 +873,6 @@ async def api_quit_delete(habit_id: str, request: Request):
     finally:
         conn.close()
     return ok({"ok": True, "stats": stats})
-
-
-@app.get("/api/reminder_rules")
-async def api_reminder_rules_get(request: Request):
-    """返回当前用户所有提醒规则；未配置的 kind 用内置默认。"""
-    uid, err = resolve(request)
-    if err:
-        return fail(401, err)
-    conn = connect()
-    try:
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT kind, enabled, days, time_of_day, created_at, updated_at "
-                "FROM reminder_rules WHERE user_id = %s", (uid,),
-            )
-            rows = cur.fetchall()
-    finally:
-        conn.close()
-    data = {r["kind"]: {
-        "enabled": bool(int(r["enabled"] or 0)),
-        "days": int(r["days"]) if r.get("days") is not None else None,
-        "timeOfDay": (r.get("time_of_day") or "").strip() or None,
-    } for r in rows}
-    out = []
-    for kind in REMIND_KINDS:
-        meta = REMIND_KIND_META[kind]
-        row = data.get(kind, {"enabled": True, "days": None, "timeOfDay": None})
-        out.append({
-            "kind": kind,
-            "label": meta["label"],
-            "desc": meta["desc"],
-            "hasDays": meta["has_days"],
-            "hasTime": meta["has_time"],
-            "enabled": row["enabled"],
-            "days": row["days"],
-            "timeOfDay": row["timeOfDay"],
-        })
-    return ok({"rules": out})
-
-
-@app.put("/api/reminder_rules")
-async def api_reminder_rules_put(request: Request):
-    """批量 upsert 提醒规则：body.rules = [{kind, enabled, days?, timeOfDay?}]。"""
-    uid, err = resolve(request)
-    if err:
-        return fail(401, err)
-    payload = await json_body(request)
-    rules_in = payload.get("rules") or []
-    if not isinstance(rules_in, list) or not rules_in:
-        return fail(400, "rules 必须是非空数组")
-    now_ms = int(time.time() * 1000)
-    conn = connect()
-    try:
-        with conn.cursor() as cur:
-            for r in rules_in:
-                kind = str(r.get("kind") or "").strip()
-                if kind not in REMIND_KINDS:
-                    continue
-                enabled = 1 if bool(r.get("enabled", True)) else 0
-                meta = REMIND_KIND_META[kind]
-                days_val = r.get("days")
-                days_val = int(days_val) if meta["has_days"] and days_val is not None and days_val != "" else None
-                tod_val = r.get("timeOfDay") or r.get("time_of_day")
-                tod_str = str(tod_val or "").strip() if meta["has_time"] else ""
-                # 校验 HH:MM 格式
-                if tod_str:
-                    if not re.match(r"^\d{2}:\d{2}$", tod_str):
-                        return fail(400, "{} timeOfDay 必须是 HH:MM".format(kind))
-                cur.execute(
-                    "INSERT INTO reminder_rules (user_id, kind, enabled, days, time_of_day, created_at, updated_at) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s) "
-                    "ON DUPLICATE KEY UPDATE enabled=VALUES(enabled), days=VALUES(days), "
-                    "time_of_day=VALUES(time_of_day), updated_at=VALUES(updated_at)",
-                    (uid, kind, enabled, days_val, tod_str or None, now_ms, now_ms),
-                )
-            cur.execute(
-                "SELECT kind, enabled, days, time_of_day FROM reminder_rules WHERE user_id = %s", (uid,),
-            )
-            rows = cur.fetchall()
-        conn.commit()
-    finally:
-        conn.close()
-    data = {r["kind"]: {
-        "enabled": bool(int(r["enabled"] or 0)),
-        "days": int(r["days"]) if r.get("days") is not None else None,
-        "timeOfDay": (r.get("time_of_day") or "").strip() or None,
-    } for r in rows}
-    out = []
-    for kind in REMIND_KINDS:
-        meta = REMIND_KIND_META[kind]
-        row = data.get(kind, {"enabled": True, "days": None, "timeOfDay": None})
-        out.append({
-            "kind": kind,
-            "label": meta["label"],
-            "desc": meta["desc"],
-            "hasDays": meta["has_days"],
-            "hasTime": meta["has_time"],
-            "enabled": row["enabled"],
-            "days": row["days"],
-            "timeOfDay": row["timeOfDay"],
-        })
-    return ok({"ok": True, "rules": out})
 
 
 # ---------------- ③-a AI 配置与会话管理（JSON，非 SSE） ----------------

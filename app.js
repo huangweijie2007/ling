@@ -3399,90 +3399,16 @@
     loadAiConfig(false);
   }
 
-  /* ---------- 提醒规则 ---------- */
-  var remindRulesState = null;
-
-  function loadRemindRules() {
-    apiJson("/api/reminder_rules").then(function (data) {
-      remindRulesState = (data && data.rules) || [];
-      renderRemindRules();
-    }).catch(function () {
-      remindRulesState = [];
-      renderRemindRules();
-    });
-  }
-
-  function renderRemindRules() {
-    var box = document.getElementById("remindRulesList");
-    if (!box || !remindRulesState) return;
-    box.innerHTML = "";
-    remindRulesState.forEach(function (rule, idx) {
-      var row = document.createElement("div");
-      row.className = "remind-rule";
-      row.setAttribute("data-idx", String(idx));
-      var daysInput = rule.hasDays
-        ? '<input class="remind-days" type="number" min="1" max="30" placeholder="3" value="' + (rule.days != null ? rule.days : "") + '" />'
-        : '<span class="remind-days-placeholder">—</span>';
-      var timeInput = rule.hasTime
-        ? '<input class="remind-time" type="time" value="' + (rule.timeOfDay || "") + '" />'
-        : '<span class="remind-time-placeholder">—</span>';
-      row.innerHTML = (
-        '<label class="remind-switch">' +
-          '<input type="checkbox" class="remind-enabled"' + (rule.enabled ? " checked" : "") + ' />' +
-          '<span class="remind-switch-track"><span class="remind-switch-thumb"></span></span>' +
-        '</label>' +
-        '<div class="remind-info">' +
-          '<span class="remind-label">' + assistantEsc(rule.label) + '</span>' +
-          '<span class="remind-desc">' + assistantEsc(rule.desc) + '</span>' +
-        '</div>' +
-        '<div class="remind-params">' + daysInput + timeInput + '</div>'
-      );
-      // bind live change → debounced save
-      var checkbox = row.querySelector(".remind-enabled");
-      var daysEl = row.querySelector(".remind-days");
-      var timeEl = row.querySelector(".remind-time");
-      var changed = function () {
-        rule.enabled = checkbox.checked;
-        rule.days = daysEl && daysEl.value !== "" ? parseInt(daysEl.value, 10) : null;
-        rule.timeOfDay = timeEl ? (timeEl.value || null) : null;
-        saveRemindRules();
-      };
-      checkbox.addEventListener("change", changed);
-      if (daysEl) daysEl.addEventListener("change", changed);
-      if (timeEl) timeEl.addEventListener("change", changed);
-      box.appendChild(row);
-    });
-  }
-
-  var _remindSaveTimer = null;
-  function saveRemindRules() {
-    if (_remindSaveTimer) clearTimeout(_remindSaveTimer);
-    _remindSaveTimer = setTimeout(function () {
-      apiJson("/api/reminder_rules", {
-        method: "PUT",
-        body: JSON.stringify({ rules: remindRulesState }),
-      }).then(function (data) {
-        if (data && data.rules) {
-          remindRulesState = data.rules;
-          renderRemindRules();
-          renderSettingsSummaries();
-        }
-      }).catch(function () { /* silent */ });
-    }, 300);
-  }
-
   function setSettingsPanel(name) {
     var menu = document.getElementById("settingsMenu");
     var navPanel = document.getElementById("settingsNavPanel");
     var bgPanel = document.getElementById("settingsBgPanel");
     var aiPanel = document.getElementById("settingsAiPanel");
-    var remindPanel = document.getElementById("settingsRemindPanel");
     if (!menu || !navPanel || !bgPanel) return;
     menu.hidden = !!name;
     navPanel.hidden = name !== "nav";
     bgPanel.hidden = name !== "bg";
     if (aiPanel) aiPanel.hidden = name !== "ai";
-    if (remindPanel) remindPanel.hidden = name !== "remind";
     if (name === "nav") renderNavOrder();
     if (name === "bg") {
       buildBgCards();
@@ -3492,7 +3418,6 @@
       if (aiConfigState) fillAiForm(aiConfigState);
       loadAiConfig(true);
     }
-    if (name === "remind") loadRemindRules();
   }
 
   function toggleNavVisibility(name) {

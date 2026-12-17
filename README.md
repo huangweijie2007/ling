@@ -152,7 +152,6 @@ uvicorn fastapi_app.main:app --host 127.0.0.1 --port 5500 --workers 2 --timeout-
 | base/model 生效方式 | 账号自配 key 时以设置页保存的 base/model 为准（留空回落 `.env`）；用系统级 key 时只认 `.env`，页面里改 base/model 不影响系统级通道 |
 | 系统级 key | 加密存于 `api_keys`（`user_id IS NULL`），全站可用；新 key 按 id 递增读取，旧行保留可回滚 |
 | 语音输入 | 走服务端 `qwen3-asr-flash`；未配置 key 时回退浏览器识别（国内网络通常 `network` 失败） |
-| 提醒规则 UI | 设置页可开关 4 类提醒并调参数（存 `reminder_rules` 表）；当前无定时任务消费这些规则 |
 | 改密入口 | 账号页提供「修改密码」（校验旧密码 + 8–64 位、不能全数字）；忘记密码仍需直接改库或重置脚本 |
 | 测试账号 | 回归用临时账号需自行清理（`users` 外键级联），上线前确认未混入真实数据 |
 
@@ -160,7 +159,7 @@ uvicorn fastapi_app.main:app --host 127.0.0.1 --port 5500 --workers 2 --timeout-
 
 启动时 `init_database()` 幂等完成下列动作，不需要手工迁移：
 
-- 建表：`users`、`tasks`、`daily_progress`、`quit_habits`、`user_settings`、`reminder_rules`、`ai_sessions`、`ai_messages`、`ai_memories`、`ai_plans`、`api_keys`
+- 建表：`users`、`tasks`、`daily_progress`、`quit_habits`、`user_settings`、`ai_sessions`、`ai_messages`、`ai_memories`、`ai_plans`、`api_keys`
 - 补列：`tasks` 的 `url` / `last_done_at` / `start_date` / `end_date` / `done_dates`、`ai_sessions` 的 `title` 等
 - 全表 `user_id` 归属 + `fk_*_user` 外键级联
 

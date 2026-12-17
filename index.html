@@ -315,19 +315,6 @@
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
                 </span>
               </button>
-              <button class="settings-row" type="button" data-settings-open="remind">
-                <span class="settings-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2a6 6 0 0 0-6 6c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-                </span>
-                <span class="settings-text">
-                  <span class="settings-name">提醒规则</span>
-                  <span class="settings-desc">cron 触达的各类站内提醒开关与参数</span>
-                </span>
-                <span class="settings-now" id="settingsRemindNow">4 项</span>
-                <span class="settings-arrow" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
-                </span>
-              </button>
             </div>
 
             <div class="settings-panel" id="settingsNavPanel" hidden>
@@ -411,18 +398,6 @@
                 <button class="btn-primary" id="aiSaveBtn" type="button">保存配置</button>
               </div>
               <button class="ai-clear" id="aiClearBtn" type="button">清除我的配置，改用默认模型</button>
-            </div>
-
-            <div class="settings-panel" id="settingsRemindPanel" hidden>
-              <button class="settings-back" type="button" data-settings-back>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-                返回设置
-              </button>
-              <div class="group-head">
-                <span class="group-title">提醒规则</span>
-                <span class="group-count">cron 每天定时检查，关闭即不再触达</span>
-              </div>
-              <div class="remind-rules" id="remindRulesList" role="list"></div>
             </div>
           </div>
         </section>

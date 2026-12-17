@@ -25,12 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fastapi_app.core import logic as server  # noqa: E402  复用连接/密钥解析/T1 工具/记忆/画像生成
 
-# 提醒内置默认（用户在 reminder_rules 表配置后按用户配置覆盖）
-DEFAULT_END_NEAR_DAYS = 3
-DEFAULT_NOT_CHECKED_TIME = "21:00"
 STALE_SESSION_HOURS = 48  # active 会话超过该时长未更新，由记忆维护收尾归档
 
-REMIND_KINDS = ("task_start", "task_end_near", "task_not_checked", "plan_item")
 
 
 def log(job, **fields):
@@ -54,28 +50,6 @@ def resolve_users(cur, user_spec):
         return rows
     cur.execute("SELECT id, username FROM users ORDER BY id")
     return cur.fetchall()
-
-
-def load_rules(cur, uid):
-    """读取用户提醒规则；未配置的 kind / 参数用内置默认。"""
-    cur.execute("SELECT kind, enabled, days, time_of_day FROM reminder_rules WHERE user_id = %s", (uid,))
-    rules = {
-        "task_start": {"enabled": 1, "days": None, "time_of_day": None},
-        "task_end_near": {"enabled": 1, "days": DEFAULT_END_NEAR_DAYS, "time_of_day": None},
-        "task_not_checked": {"enabled": 1, "days": None, "time_of_day": DEFAULT_NOT_CHECKED_TIME},
-        "plan_item": {"enabled": 1, "days": None, "time_of_day": None},
-    }
-    for row in cur.fetchall():
-        kind = row["kind"]
-        if kind not in rules:
-            continue
-        base = rules[kind]
-        rules[kind] = {
-            "enabled": int(row["enabled"] or 0),
-            "days": int(row["days"]) if row.get("days") is not None else base["days"],
-            "time_of_day": (row.get("time_of_day") or "").strip() or base["time_of_day"],
-        }
-    return rules
 
 
 # ---------- 计划生成 ----------

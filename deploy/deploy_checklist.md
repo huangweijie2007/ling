@@ -139,7 +139,7 @@ FLUSH PRIVILEGES;
 | tasks 补列 **done_dates TEXT**（逗号分隔逐日完成态，日历修复核心） | 同上 | `ALTER TABLE tasks DROP COLUMN done_dates;` |
 | ai_sessions 补列 **title**（多会话首条用户消息时幂等 UPDATE 写入） | 同上 | `ALTER TABLE ai_sessions DROP COLUMN title;` |
 | 全表 user_id 归属 + `fk_*_user` 外键 CASCADE | 建表语句内置 | `DROP TABLE <表>;`（重建后需重导数据） |
-| AI 表：ai_sessions / ai_messages / ai_memories / api_keys / notifications / ai_plans / reminder_rules | `CREATE TABLE IF NOT EXISTS` | `DROP TABLE api_keys; DROP TABLE ai_messages; DROP TABLE ai_memories; DROP TABLE ai_sessions; DROP TABLE reminder_rules; DROP TABLE ai_plans; DROP TABLE notifications;` |
+| AI 表：ai_sessions / ai_messages / ai_memories / api_keys / notifications / ai_plans | `CREATE TABLE IF NOT EXISTS` | `DROP TABLE api_keys; DROP TABLE ai_messages; DROP TABLE ai_memories; DROP TABLE ai_sessions; DROP TABLE ai_plans; DROP TABLE notifications;` |
 
 - [ ] 迁移演练：在测试库跑一次启动 + 回滚 + 再启动，记录输出
 - [ ] 存量数据回填（如从旧库导入）：user_id 归属方案执行前先备份（见 H）

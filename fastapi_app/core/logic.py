@@ -295,21 +295,6 @@ def init_database():
                 "CONSTRAINT fk_plans_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
             )
-            # 提醒规则（用户级开关与参数；未配置的 kind 用 cron 内置默认）
-            cur.execute(
-                "CREATE TABLE IF NOT EXISTS reminder_rules ("
-                "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,"
-                "user_id INT UNSIGNED NOT NULL,"
-                "kind VARCHAR(32) NOT NULL,"
-                "enabled TINYINT NOT NULL DEFAULT 1,"
-                "days INT NULL,"
-                "time_of_day VARCHAR(5) NULL,"
-                "created_at BIGINT NOT NULL,"
-                "updated_at BIGINT NOT NULL,"
-                "INDEX idx_reminder_rules_owner (user_id, kind),"
-                "CONSTRAINT fk_reminder_rules_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
-                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
-            )
         conn.commit()
         # 旧表补列：任务打卡时间 / 账号自定义背景
         with conn.cursor() as cur:
@@ -2325,14 +2310,6 @@ def generate_weekly_report(uid):
 
 
 
-# ---------- 提醒规则 CRUD ----------
-REMIND_KINDS = ("task_start", "task_end_near", "task_not_checked", "plan_item")
-REMIND_KIND_META = {
-    "task_start":       {"label": "任务今日开始",  "has_days": False, "has_time": False, "desc": "任务 start_date 等于今天时提醒"},
-    "task_end_near":    {"label": "任务临近到期",  "has_days": True,  "has_time": False, "desc": "end_date 距今 N 天内提醒"},
-    "task_not_checked": {"label": "当日未打卡汇总","has_days": False, "has_time": True,  "desc": "到指定时刻汇总今日未打卡任务"},
-    "plan_item":        {"label": "计划条目时间点","has_days": False, "has_time": False, "desc": "当日 AI 计划条目的 time 到点提醒"},
-}
 
 
 
