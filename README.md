@@ -160,7 +160,7 @@ uvicorn fastapi_app.main:app --host 127.0.0.1 --port 5500 --workers 2 --timeout-
 | 语音输入 | 走服务端 `qwen3-asr-flash`；未配置 key 时回退浏览器识别（国内网络通常 `network` 失败） |
 | 视频识别 | 复用系统视觉模型（`qwen3-vl-plus`），仅解析画面、不处理音轨；本地文件 ≤ 10MB 或公网 URL，抽帧 fps 默认 2；超出上游时长/大小限制时返回可读错误并清理本轮占位 |
 | 改密入口 | 账号页提供「修改密码」（校验旧密码 + 8–64 位、不能全数字）；忘记密码仍需直接改库或重置脚本 |
-| 知识库 | 只索引 `knowledge/` 下的 `.md` / `.txt`（全站共享 `scope=shared`）；改文档后需重跑 `python scripts/build_kb.py`；向量以 JSON 文本存 `kb_chunks.embedding`，检索为全量余弦计算（片段数达数千时需换向量库）；embedding 失败时工具返回空结果、不阻塞对话 |
+| 知识库 | **共享范围与边界**：只索引 `knowledge/` 下的 `.md` / `.txt`，全站共享（`scope=shared`）——任何登录账号的 AI 教练都能检索到同一批片段，**不按账号隔离**。`u:<uid>` 私有 scope 是代码层面预留，但**尚未实现**（没有写库路径；当前数据库 `u:*` 为 0 行）。`knowledge/` 是运维手动构建（`python scripts/build_kb.py`），没有用户上传/编辑入口；改文档后必须重跑脚本才生效。**隐私提醒**：不要把个人隐私（账号、密钥、私人笔记）放进 `knowledge/`，任何账号都能检索到。向量以 JSON 文本存 `kb_chunks.embedding`，检索为全量余弦计算（片段数达数千时需换向量库）；embedding 失败时工具返回空结果、不阻塞对话 |
 | 测试账号 | 回归用临时账号需自行清理（`users` 外键级联），上线前确认未混入真实数据 |
 
 ## 数据库
