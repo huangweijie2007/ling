@@ -1,4 +1,4 @@
-# 凌时（Ridebook）Linux 部署清单 · 照做版
+# 凌时 Linux 部署清单 · 照做版
 
 > 生成日期：2026-12-04。所有 `<占位符>` 与 [待填] 处需部署前确认填写；文末附「待填写表」汇总。
 > 通道口径：提醒触达 = 站内推送（铃铛 + 角标 + 通知中心），外发通道已废止，本清单不含任何外发配置。HTTPS 仅用于登录会话安全。
@@ -39,7 +39,7 @@ python3 -m venv .venv
 
 ```ini
 [Unit]
-Description=Ling (Ridebook) web app
+Description=Ling web app
 After=network.target mysql.service
 
 [Service]

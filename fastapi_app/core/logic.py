@@ -95,8 +95,6 @@ NAV_TARGETS = set(NAV_SECTIONS) | {"account", "settings"}
 # 未配置模型时默认使用豆包的免费模型（火山方舟 OpenAI 兼容接口）
 DEFAULT_AI_BASE = "https://ark.cn-beijing.volces.com/api/v3"
 DEFAULT_AI_MODEL = "doubao-seed-1-6-flash-250715"
-# 历史健身计划任务不再展示，仅保留前缀用于兼容过滤。
-GYM_TASK_PREFIX = "gym-"
 USERNAME_RE = re.compile(r"^[\w\u4e00-\u9fa5.-]{3,24}$")
 PASSWORD_MIN_LEN = 8
 PASSWORD_MAX_LEN = 64
@@ -1548,8 +1546,8 @@ def tool_task_done_today(row, today_iso):
 
 # ---------- 工具层 T1：读任务列表 + 今日打卡状态 ----------
 def tool_list_tasks(cur, uid, section=None):
-    sql = "SELECT {} FROM tasks WHERE user_id = %s AND id NOT LIKE %s".format(TASK_TOOL_COLUMNS)
-    args = [uid, GYM_TASK_PREFIX + "%"]
+    sql = "SELECT {} FROM tasks WHERE user_id = %s".format(TASK_TOOL_COLUMNS)
+    args = [uid]
     if section in SECTIONS:
         sql += " AND section = %s"
         args.append(section)
@@ -1758,9 +1756,9 @@ def tool_review_stats(cur, uid, period="week"):
     period_end = today
 
     cur.execute(
-        "SELECT {} FROM tasks WHERE user_id = %s AND id NOT LIKE %s "
+        "SELECT {} FROM tasks WHERE user_id = %s "
         "ORDER BY section, sort, created_at".format(TASK_TOOL_COLUMNS),
-        (uid, GYM_TASK_PREFIX + "%"),
+        (uid,),
     )
 
     sections = {
@@ -2211,9 +2209,9 @@ def generate_periodic_report(uid, period="week"):
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT {} FROM tasks WHERE user_id = %s AND id NOT LIKE %s "
+                "SELECT {} FROM tasks WHERE user_id = %s "
                 "ORDER BY section, sort, created_at".format(TASK_TOOL_COLUMNS),
-                (uid, GYM_TASK_PREFIX + "%"),
+                (uid,),
             )
             task_lines = []
             for row in cur.fetchall():

@@ -40,7 +40,6 @@ from .core.logic import (
     DEFAULT_DARK_BG,
     DEFAULT_LIGHT_BG,
     FEATURE_SECTIONS,
-    GYM_TASK_PREFIX,
     IMAGE_VISION_FAIL_TEXT,
     LIGHT_BGS,
     MAX_AVATAR_BYTES,
@@ -525,13 +524,12 @@ async def api_tasks_get(request: Request):
     conn = connect()
     try:
         with conn.cursor() as cur:
-            # 历史健身计划任务不再展示。
             cur.execute(
                 "SELECT id, section, title, url, days, minutes, unit, per_day, day_count, "
                 "day_count_date, done_dates, mode, done, last_done_at, "
                 "created_at, sort, start_date, end_date, repeat_rule, steps "
-                "FROM tasks WHERE user_id = %s AND id NOT LIKE %s ORDER BY created_at DESC",
-                (uid, GYM_TASK_PREFIX + "%"),
+                "FROM tasks WHERE user_id = %s ORDER BY created_at DESC",
+                (uid,),
             )
             for row in cur.fetchall():
                 if row["section"] in data:
@@ -568,8 +566,6 @@ async def api_tasks_put(section: str, request: Request):
         task = clean_task(raw)
         if not task or task["id"] in seen:
             continue
-        if task["id"].startswith(GYM_TASK_PREFIX):
-            continue
         seen.add(task["id"])
         # 记录原始请求里缺失的进度/扩展字段，稍后用旧行回填，避免旧客户端把它们覆盖成默认值
         raw_missing[task["id"]] = set(
@@ -585,8 +581,8 @@ async def api_tasks_put(section: str, request: Request):
             cur.execute(
                 "SELECT id, done, done_dates, last_done_at, day_count, day_count_date, "
                 "repeat_rule, steps FROM tasks "
-                "WHERE user_id = %s AND section = %s AND id NOT LIKE %s",
-                (uid, section, GYM_TASK_PREFIX + "%"),
+                "WHERE user_id = %s AND section = %s",
+                (uid, section),
             )
             old_rows = {row["id"]: row for row in cur.fetchall()}
             for t in cleaned:
@@ -605,8 +601,8 @@ async def api_tasks_put(section: str, request: Request):
                 if "steps" in missing:
                     t["steps"] = prev["steps"] or None
             cur.execute(
-                "DELETE FROM tasks WHERE user_id = %s AND section = %s AND id NOT LIKE %s",
-                (uid, section, GYM_TASK_PREFIX + "%"),
+                "DELETE FROM tasks WHERE user_id = %s AND section = %s",
+                (uid, section),
             )
             if cleaned:
                 cur.executemany(
