@@ -293,6 +293,22 @@ def init_database():
                 "CONSTRAINT fk_plans_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
             )
+            # K2 本地知识库：文档分块 + 向量（scope=shared 为全站共享，u:<id> 为账号私有）
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS kb_chunks ("
+                "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,"
+                "scope VARCHAR(40) NOT NULL DEFAULT 'shared',"
+                "source VARCHAR(255) NOT NULL,"
+                "chunk_index INT NOT NULL DEFAULT 0,"
+                "content MEDIUMTEXT NOT NULL,"
+                "embedding MEDIUMTEXT NOT NULL,"
+                "dim INT NOT NULL DEFAULT 1024,"
+                "model VARCHAR(60) NOT NULL DEFAULT '',"
+                "created_at BIGINT NOT NULL,"
+                "UNIQUE KEY uk_kb_chunk (scope, source, chunk_index),"
+                "INDEX idx_kb_scope (scope)"
+                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            )
         conn.commit()
         # 旧表补列：任务打卡时间 / 账号自定义背景
         with conn.cursor() as cur:
@@ -1409,6 +1425,10 @@ COACH_SYSTEM_PROMPT = (
     "8. 需要创建任务前，先用 list_tasks 查看已有任务，避免重复创建；"
     "确认需要后再用现有工具创建或更新，创建或更新后在回复里简要列出做了哪些操作；"
     "9. 用中文回答。"
+    "10. 用户问学习方法、时间管理、阅读记忆、AI 使用规范等资料性问题时，先调用 search_knowledge 检索本地知识库；"
+    "回答要基于检索到的片段，并在结尾用一句话标注来源文件名；"
+    "检索结果为空或证据不足时，明确说明知识库中没找到，不要凭印象编造；"
+    "此时可以给通用建议，但要说明这不是知识库内容。"
 )
 
 COACH_TOOLS = [
@@ -1495,6 +1515,21 @@ COACH_TOOLS = [
                         "description": "week=本周（周一起），month=本月（1 号起），均统计到今天；默认 week",
                     },
                 },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_knowledge",
+            "description": "检索凌时本地知识库（学习方法、时间管理、阅读记忆、AI 使用规范等资料），返回最相关片段与来源文件名。只读工具。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "检索问题或关键词"},
+                    "top_k": {"type": "integer", "description": "返回片段数，默认 4，最多 8"},
+                },
+                "required": ["query"],
             },
         },
     },
@@ -1898,6 +1933,28 @@ def run_coach_tool(conn, uid, name, args):
                     (result.get("task") or {}).get("title", ""), "、".join(result.get("updated") or []))
             else:
                 summary = "修改失败"
+            return result, summary
+        if name == "search_knowledge":
+            from . import kb as kb_module
+
+            with conn.cursor() as cur:
+                hits = kb_module.search(
+                    cur, str(args.get("query") or ""), uid=uid,
+                    top_k=_tool_int(args.get("top_k"), 1, 8, kb_module.DEFAULT_TOP_K),
+                )
+            sources = []
+            for hit in hits:
+                if hit["source"] not in sources:
+                    sources.append(hit["source"])
+            result = {
+                "ok": True,
+                "count": len(hits),
+                "sources": sources,
+                "hits": hits,
+                "note": "" if hits else "知识库中没有找到相关内容",
+            }
+            summary = ("命中 {} 段 · 来源：{}".format(len(hits), "、".join(sources))
+                       if hits else "未命中")
             return result, summary
         return {"ok": False, "error": "未知工具 {}".format(name)}, "未知工具"
     except Exception as exc:  # noqa: BLE001

@@ -1,6 +1,6 @@
 # 凌时
 
-学习 / 锻炼 / 阅读打卡站，带日历、坚持天数与 AI 教练（支持图片识别与语音朗读）。
+学习 / 锻炼 / 阅读打卡站，带日历、坚持天数与 AI 教练（支持图片 / 视频识别与语音朗读）。
 后端为 FastAPI，业务逻辑集中在 `fastapi_app/core/logic.py`，前端为原生 HTML/CSS/JS（无构建步骤）。
 
 当前版本：**v2.0.0**（入口 `fastapi_app/main.py`，Flask 版本已移除）
@@ -13,7 +13,9 @@
 - **账号与个性化**：注册 / 登录 / 头像上传、深浅色主题、背景切换、导航顺序自定义
 - **AI 教练**（`POST /api/ai/coach`，SSE 流式）：模型 ↔ 工具循环（最多 5 轮），可代你新建 / 完成 / 修改 / 删除任务、切换主题与背景、跳转页面
 - **图片识别**：教练对话可附图（jpeg / png / webp，解码后 ≤ 5MB），历史只存 `[图片]` 占位，图片不入库
+- **视频识别**：教练对话可附视频（mp4 / webm / ogg / mov，本地 ≤ 10MB 或公网 URL），复用视觉模型仅解析画面（无音轨），历史只存 `[视频]` 占位，视频不入库
 - **多会话与长期记忆**：会话列表 / 归档 / 重开、单会话 200 条截断、L2 档案 + L3 摘要 + L4 周月画像
+- **本地知识库（K2）**：`knowledge/` 下 Markdown 离线分块 + 向量入库（`kb_chunks`），教练遇到资料性问题自动调用 `search_knowledge` 检索，回复末尾标注来源文件名；库为空时如实说明未找到
 - **语音朗读（TTS）**：助手回复完成后用浏览器 Web Speech Synthesis 朗读（`zh-CN`，默认开启，开关存 `localStorage`）
 - **语音输入**：点麦克风录音（最长 60 秒）→ 上传 `POST /api/asr` → 服务端 `qwen3-asr-flash` 转文字填入输入框；服务端不可用时回退浏览器识别
 - **修改密码**：账号页填旧密码 + 新密码（8–64 位、不能全数字）即可更新
@@ -97,6 +99,9 @@ AI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 AI_MODEL=qwen3-vl-plus
 # 语音识别模型（可选，默认 qwen3-asr-flash）
 # ASR_MODEL=qwen3-asr-flash
+# 知识库 embedding（可选，默认 text-embedding-v4 / 1024 维，复用系统级 key）
+# KB_EMBED_MODEL=text-embedding-v4
+# KB_EMBED_DIM=1024
 # 仅过渡期临时填写，导入 api_keys 后即删除
 # AI_API_KEY=sk-...
 
@@ -138,6 +143,8 @@ uvicorn fastapi_app.main:app --host 127.0.0.1 --port 5500 --workers 2 --timeout-
 | `DOUBAO_BASE_URL` / `DOUBAO_MODEL` / `DOUBAO_API_KEY` | 否 | 空 | 豆包通道 |
 | `REGISTER_MODE` | 否 | `open` | `open` / `invite` / `closed` |
 | `PORT` / `HOST` / `LING_RELOAD` | 否 | `5500` / `127.0.0.1` / 关 | 仅 `python -m fastapi_app.main` 生效 |
+| `KB_EMBED_MODEL` / `KB_EMBED_DIM` | 否 | `text-embedding-v4` / `1024` | 知识库向量模型与维度，走系统级 key |
+| `KB_EMBED_BASE_URL` | 否 | 同 `AI_BASE_URL` | embedding 接口地址，一般不用改 |
 
 模型 key 优先级：
 - **coach（`/api/ai/coach`）**：`api_keys` 账号自配 key（`user_id` 非空）→ 系统级 key（`user_id IS NULL`）。base/model：账号自配 key 时优先用设置页保存的 `user_settings.ai_base` / `ai_model`（留空回落 `.env`）；用系统级 key 时只读 `.env` 的 `DEEPSEEK_*` → `AI_*`。
@@ -151,14 +158,16 @@ uvicorn fastapi_app.main:app --host 127.0.0.1 --port 5500 --workers 2 --timeout-
 | base/model 生效方式 | 账号自配 key 时以设置页保存的 base/model 为准（留空回落 `.env`）；用系统级 key 时只认 `.env`，页面里改 base/model 不影响系统级通道 |
 | 系统级 key | 加密存于 `api_keys`（`user_id IS NULL`），全站可用；新 key 按 id 递增读取，旧行保留可回滚 |
 | 语音输入 | 走服务端 `qwen3-asr-flash`；未配置 key 时回退浏览器识别（国内网络通常 `network` 失败） |
+| 视频识别 | 复用系统视觉模型（`qwen3-vl-plus`），仅解析画面、不处理音轨；本地文件 ≤ 10MB 或公网 URL，抽帧 fps 默认 2；超出上游时长/大小限制时返回可读错误并清理本轮占位 |
 | 改密入口 | 账号页提供「修改密码」（校验旧密码 + 8–64 位、不能全数字）；忘记密码仍需直接改库或重置脚本 |
+| 知识库 | 只索引 `knowledge/` 下的 `.md` / `.txt`（全站共享 `scope=shared`）；改文档后需重跑 `python scripts/build_kb.py`；向量以 JSON 文本存 `kb_chunks.embedding`，检索为全量余弦计算（片段数达数千时需换向量库）；embedding 失败时工具返回空结果、不阻塞对话 |
 | 测试账号 | 回归用临时账号需自行清理（`users` 外键级联），上线前确认未混入真实数据 |
 
 ## 数据库
 
 启动时 `init_database()` 幂等完成下列动作，不需要手工迁移：
 
-- 建表：`users`、`tasks`、`daily_progress`、`quit_habits`、`user_settings`、`ai_sessions`、`ai_messages`、`ai_memories`、`ai_plans`、`api_keys`
+- 建表：`users`、`tasks`、`daily_progress`、`quit_habits`、`user_settings`、`ai_sessions`、`ai_messages`、`ai_memories`、`ai_plans`、`api_keys`、`kb_chunks`
 - 补列：`tasks` 的 `url` / `last_done_at` / `start_date` / `end_date` / `done_dates`、`ai_sessions` 的 `title` 等
 - 全表 `user_id` 归属 + `fk_*_user` 外键级联
 
@@ -172,6 +181,10 @@ python cron_jobs.py plan --scope week --dry-run
 
 # API key 加密入库（幂等，导入后自动删除 .env 明文行）
 python import_api_key.py
+
+# 知识库构建（改完 knowledge/ 文档后重跑；--dry-run 只看分块统计）
+python scripts/build_kb.py --dry-run
+python scripts/build_kb.py
 
 # 主密钥轮换（先 --dry-run 校验，再实跑）
 NEW_KEY_ENCRYPTION_KEY=<新主密钥> python rotate_master_key.py --dry-run
