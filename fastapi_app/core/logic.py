@@ -2093,6 +2093,56 @@ def build_user_content(message, image=None):
     ]
 
 
+
+# ---------- 视频输入（V4，复用现有视觉通道 qwen3-vl-plus，仅画面无音轨） ----------
+VIDEO_DATA_RE = re.compile(r"^data:video/(mp4|webm|ogg|quicktime|x-matroska);base64,", re.IGNORECASE)
+VIDEO_MAX_BYTES = 10 * 1024 * 1024
+VIDEO_ERROR_TEXT = "视频仅支持 MP4 / WEBM / OGG / MOV，本地文件不超过 10MB；或直接提供公网视频 URL。"
+VIDEO_VISION_FAIL_TEXT = (
+    "当前模型无法识别视频（或视频被模型拒绝、超出时长/大小限制）。"
+    "请更换支持视频理解的模型，或去掉视频用文字提问。"
+)
+VIDEO_DEFAULT_PROMPT = "识别视频中的学习内容，并按需要帮我整理或创建学习任务。"
+VIDEO_PROMPT_RULE = (
+    "本轮用户附带了视频（仅画面、无音轨）。先描述/识别视频中的学习内容；"
+    "若用户要求据此创建任务，先用 list_tasks 查询已有任务避免重复，再按需调用任务工具；"
+    "不要编造视频里没有的内容。"
+)
+
+
+def validate_video_data(video):
+    """校验视频输入：公网 URL 直接放行（大小/时长由上游限制）；
+    data URL 校验格式白名单 + 解码后原始字节 ≤ 10MB。只在内存解码，不打印内容、不落盘。"""
+    text = str(video or "").strip()
+    if not text:
+        return VIDEO_ERROR_TEXT
+    if text.startswith("http://") or text.startswith("https://"):
+        return None
+    if not VIDEO_DATA_RE.match(text):
+        return VIDEO_ERROR_TEXT
+    b64 = text.split(",", 1)[1] if "," in text else ""
+    if not b64:
+        return VIDEO_ERROR_TEXT
+    try:
+        raw = base64.b64decode(b64 + "=" * (-len(b64) % 4), validate=True)
+    except Exception:  # noqa: BLE001  损坏 base64 一律按格式非法处理
+        return VIDEO_ERROR_TEXT
+    if not raw or len(raw) > VIDEO_MAX_BYTES:
+        return VIDEO_ERROR_TEXT
+    return None
+
+
+def build_user_video_content(message, video, image=None):
+    """组装视频多模态内容：[可选 image_url] + video_url + text。
+    video 为 base64 data URL 或公网 URL，均放入 video_url.url。"""
+    blocks = []
+    if image:
+        blocks.append({"type": "image_url", "image_url": {"url": image}})
+    blocks.append({"type": "video_url", "video_url": {"url": video}})
+    blocks.append({"type": "text", "text": message or VIDEO_DEFAULT_PROMPT})
+    return blocks
+
+
 def cleanup_failed_image_turn(conn, uid, session_id, user_msg_id, title_written, title_text):
     """图文回合「零输出失败」的清理：删掉本轮用户消息，必要时回退本次写入的会话标题；
     若清理后会话已无任何消息（多为本轮新建），连同空会话一起删除。

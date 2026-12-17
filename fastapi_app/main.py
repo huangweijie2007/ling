@@ -66,6 +66,7 @@ from .core.logic import (
     asr_configured,
     asr_recognize,
     build_user_content,
+    build_user_video_content,
     check_password_hash,
     clean_assistant_actions,
     cleanup_failed_image_turn,
@@ -94,6 +95,9 @@ from .core.logic import (
     settings_payload,
     task_json,
     validate_image_data,
+    validate_video_data,
+    VIDEO_PROMPT_RULE,
+    VIDEO_VISION_FAIL_TEXT,
     _LOG,
 )
 
@@ -1512,13 +1516,20 @@ async def api_ai_coach(request: Request):
     message = str(body.get("message") or "").strip()[:4000]
     image = str(body.get("image") or "").strip()
     image_present = bool(image)
+    video = str(body.get("video") or "").strip()
+    video_present = bool(video)
     if image_present:
         # 非法图片在写库前拦截，保证不进入 ai_messages
         reason = validate_image_data(image)
         if reason:
             return fail(400, reason)
-    elif not message:
-        return fail(400, "请先说一句话或选择一张图片。")
+    if video_present:
+        # 非法视频在写库前拦截，保证不进入 ai_messages
+        reason = validate_video_data(video)
+        if reason:
+            return fail(400, reason)
+    if not message and not image_present and not video_present:
+        return fail(400, "请先说一句话，或选择一张图片 / 一段视频。")
     cfg = resolve_api_key(uid)
     if not cfg["key"]:
         return fail(503, "AI 尚未配置：服务端还没有可用的模型密钥（api_keys 表或 .env 回退）")
@@ -1563,8 +1574,13 @@ async def api_ai_coach(request: Request):
                     "VALUES (%s, %s, 'active', %s, %s)",
                     (session_id, uid, now_ms, now_ms),
                 )
-            # 历史只存文本占位，图片（base64）不落库
-            stored_message = ("[图片] " + message).strip() if image_present else message
+            # 历史只存文本占位，图片/视频（base64）不落库
+            if video_present:
+                stored_message = ("[视频] " + message).strip()
+            elif image_present:
+                stored_message = ("[图片] " + message).strip()
+            else:
+                stored_message = message
             cur.execute(
                 "INSERT INTO ai_messages (session_id, user_id, role, content, created_at) "
                 "VALUES (%s, %s, 'user', %s, %s)",
@@ -1591,9 +1607,12 @@ async def api_ai_coach(request: Request):
         conn.close()
         raise
 
-    if image_present:
+    if image_present or video_present:
         # 本轮用户消息已写入 DB 并进入 history：把最后一条 user 的 content 换成多模态数组
-        threaded = build_user_content(message, image)
+        if video_present:
+            threaded = build_user_video_content(message, video, image if image_present else None)
+        else:
+            threaded = build_user_content(message, image)
         for item in reversed(history):
             if item.get("role") == "user":
                 item["content"] = threaded
@@ -1613,6 +1632,8 @@ async def api_ai_coach(request: Request):
             "近期会话结论：\n"
             + "\n".join("- {}：{}".format(r["title"], r["content"]) for r in summaries)
         )
+    if video_present:
+        system_parts.append(VIDEO_PROMPT_RULE)
     messages = [{"role": "system", "content": "\n\n".join(system_parts)}] + history
 
     def generate():
@@ -1695,18 +1716,20 @@ async def api_ai_coach(request: Request):
             yield coach_sse("done", {"reply": final_text, "sessionId": session_id, "tools": tool_log})
         except RuntimeError as exc:
             conn.rollback()
-            if image_present and not emitted_any:
+            if not emitted_any and (image_present or video_present):
                 cleanup_failed_image_turn(
                     conn, uid, session_id, user_msg_id, title_written, title_text)
-                yield coach_sse("error", {"message": IMAGE_VISION_FAIL_TEXT})
+                fail_text = VIDEO_VISION_FAIL_TEXT if video_present else IMAGE_VISION_FAIL_TEXT
+                yield coach_sse("error", {"message": fail_text})
             else:
                 yield coach_sse("error", {"message": "对话失败：{}".format(str(exc)[:200])})
         except Exception as exc:  # noqa: BLE001
             conn.rollback()
-            if image_present and not emitted_any:
+            if not emitted_any and (image_present or video_present):
                 cleanup_failed_image_turn(
                     conn, uid, session_id, user_msg_id, title_written, title_text)
-                yield coach_sse("error", {"message": IMAGE_VISION_FAIL_TEXT})
+                fail_text = VIDEO_VISION_FAIL_TEXT if video_present else IMAGE_VISION_FAIL_TEXT
+                yield coach_sse("error", {"message": fail_text})
             else:
                 yield coach_sse("error", {"message": "对话失败：{}".format(str(exc)[:200])})
         finally:

@@ -5461,3 +5461,8 @@ body[data-theme="light"] .timer-settings input:focus { border-color: var(--accen
 
 
 
+
+/* 助手视频预览（V4） */
+.assistant-video-preview { position: relative; margin: 8px 0; max-width: 320px; }
+.assistant-video-thumb { width: 100%; max-height: 180px; border-radius: 10px; background: #000; display: block; }
+.assistant-video-preview .assistant-img-remove { position: absolute; top: 6px; right: 6px; z-index: 1; }

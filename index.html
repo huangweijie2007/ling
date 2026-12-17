@@ -250,13 +250,23 @@
                 <button class="assistant-img-remove" id="assistantImgRemove" type="button"
                   aria-label="移除图片" title="移除图片">✕</button>
               </div>
+              <div class="assistant-video-preview" id="assistantVideoPreview" hidden>
+                <video class="assistant-video-thumb" id="assistantVideoThumb" controls muted playsinline></video>
+                <button class="assistant-img-remove" id="assistantVideoRemove" type="button"
+                  aria-label="移除视频" title="移除视频">✕</button>
+              </div>
               <form class="assistant-compose" id="assistantForm">
                 <input type="file" id="assistantImgInput" accept="image/jpeg,image/png,image/webp" hidden />
+                <input type="file" id="assistantVideoInput" accept="video/mp4,video/webm,video/ogg,video/quicktime" hidden />
                 <textarea class="assistant-input" id="assistantInput" rows="1" maxlength="2000"
                   placeholder="例如：把背单词任务改成每天 40 个，然后切到暗色主题"></textarea>
                 <button class="assistant-img-btn" id="assistantImgBtn" type="button"
                   aria-label="选择图片" title="选择图片">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 17.2l4.7-4.3a2 2 0 0 1 2.7 0L20 19"/></svg>
+                </button>
+                <button class="assistant-img-btn assistant-video-btn" id="assistantVideoBtn" type="button"
+                  aria-label="选择视频" title="选择视频（≤10MB，仅画面）">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9.2l5 2.8-5 2.8z"/></svg>
                 </button>
                 <button class="voice-mic assistant-mic" id="assistantMic" type="button"
                   aria-label="语音输入" aria-pressed="false" title="语音输入">

@@ -4914,6 +4914,7 @@
   var assistantState = { messages: [], seeded: false, busy: false, sessionId: "", restored: false, status: "active", sessions: [] };
   // 待发送图片（JPEG data URL）：与当前会话同生命周期，切换/新建会话、发送成功后清空
   var assistantImage = "";
+  var assistantVideo = "";
   var ASSISTANT_SID_KEY = "ridebook.assistant.sid";
   var assistantPlanPanel = null;
 
@@ -5143,6 +5144,7 @@
     assistantState.status = sess.status === "ended" ? "ended" : "active";
     assistantState.messages = [];
     clearAssistantImage();  // 切换会话不保留上一个会话的待发图片
+    clearAssistantVideo();
     cancelSpeech();  // 切换会话停止朗读
     assistantSaveSid(sess.id);
     var box = $("#assistantMessages");
@@ -5217,6 +5219,7 @@
       : name === "create_task" ? "创建任务"
       : name === "update_task" ? "修改任务"
       : name === "review_stats" ? "复盘统计"
+      : name === "search_knowledge" ? "检索知识库"
       : String(name || "");
   }
 
@@ -5236,7 +5239,8 @@
   function sendAssistantMessage(raw) {
     var text = String(raw || "").trim();
     var img = assistantImage || "";
-    if ((!text && !img) || assistantState.busy) return;
+    var vid = assistantVideo || "";
+    if ((!text && !img && !vid) || assistantState.busy) return;
     cancelSpeech();  // 新发送先停掉上一段朗读
     var input = $("#assistantInput");
     var send = $("#assistantSend");
@@ -5320,6 +5324,7 @@
         assistantLoadSessions();  // 新会话落库/标题更新后刷新列表
         if (reply) speakAssistantReply(reply);  // 回复定稿后朗读（含图片识别结果）
         if (img) clearAssistantImage();  // 发送成功才清空待发图片
+        if (vid) clearAssistantVideo();
       } else if (event === "error") {
         var failMsg = (data && data.message) || "生成失败，请稍后再试。";
         // 服务端图文失败文案已含「去掉图片」引导，避免重复追加
@@ -5332,7 +5337,7 @@
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId: assistantState.sessionId || "", message: text, image: img || undefined })
+      body: JSON.stringify({ sessionId: assistantState.sessionId || "", message: text, image: img || undefined, video: vid || undefined })
     }).then(function (res) {
       if (!res.ok || !res.body) {
         return res.json().catch(function () { return {}; }).then(function (data) {
@@ -5655,6 +5660,51 @@
     });
   }
 
+  /* ---------- 助手视频：选片 / 预览 / 发送（V4，仅画面无音轨） ---------- */
+  function assistantVideoPreview(show) {
+    var wrap = $("#assistantVideoPreview");
+    var btn = $("#assistantVideoBtn");
+    if (wrap) wrap.hidden = !show;
+    if (btn) btn.classList.toggle("has-image", !!show);
+    if (!show) { var t = $("#assistantVideoThumb"); if (t) { try { t.pause(); } catch (e) {} } }
+  }
+
+  function clearAssistantVideo() {
+    assistantVideo = "";
+    var input = $("#assistantVideoInput");
+    if (input) input.value = "";
+    var thumb = $("#assistantVideoThumb");
+    if (thumb) { thumb.removeAttribute("src"); if (thumb.load) thumb.load(); }
+    assistantVideoPreview(false);
+  }
+
+  function initAssistantVideo() {
+    var btn = $("#assistantVideoBtn");
+    var input = $("#assistantVideoInput");
+    var remove = $("#assistantVideoRemove");
+    if (!btn || !input) return;
+    btn.addEventListener("click", function () { input.click(); });
+    input.addEventListener("change", function () {
+      var file = input.files && input.files[0];
+      input.value = "";
+      if (!file) return;
+      if (!/^video\/(mp4|webm|ogg|quicktime)$/i.test(file.type)) { setAssistantHint("仅支持 MP4 / WEBM / OGG / MOV 视频", true); return; }
+      if (file.size > 10 * 1024 * 1024) { setAssistantHint("视频不能超过 10MB，请换一段或改用文字", true); return; }
+      setAssistantHint("正在读取视频…");
+      var reader = new FileReader();
+      reader.onload = function () {
+        assistantVideo = String(reader.result || "");
+        var thumb = $("#assistantVideoThumb");
+        if (thumb) thumb.src = assistantVideo;
+        assistantVideoPreview(true);
+        setAssistantHint("");
+      };
+      reader.onerror = function () { clearAssistantVideo(); setAssistantHint("视频读取失败，请换一段", true); };
+      reader.readAsDataURL(file);
+    });
+    if (remove) remove.addEventListener("click", function () { clearAssistantVideo(); setAssistantHint(""); });
+  }
+
   /* ---------- 朗读回复（Web Speech Synthesis，纯前端、无后端依赖） ---------- */
   var ASSISTANT_TTS_KEY = "ridebook.tts";
   var assistantTtsOn = true;
@@ -5742,6 +5792,7 @@
     });
     initVoiceInput(input, $("#assistantMic"), setAssistantHint);
     initAssistantImage();
+    initAssistantVideo();
     initAssistantTts();
 
     var chips = $("#assistantChips");
@@ -5864,6 +5915,7 @@
       assistantState.status = "active";
       assistantState.messages = [];
       clearAssistantImage();  // 新建会话清空待发图片
+      clearAssistantVideo();
       cancelSpeech();  // 新建会话停止朗读
       assistantSaveSid("");
       var box = $("#assistantMessages");
