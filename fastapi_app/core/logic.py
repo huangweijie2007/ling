@@ -1317,6 +1317,11 @@ def resolve_api_key(user_id=None):
         or os.environ.get("AI_MODEL", "").strip()
         or "deepseek-chat"
     )
+    # 用自己的 key 时，设置页保存的 base/model 生效；否则（系统 key）跟随服务端 .env
+    if source == "api_keys:user":
+        row = user_ai_row(user_id)
+        base = str(row.get("ai_base") or "").strip().rstrip("/") or base
+        model = str(row.get("ai_model") or "").strip() or model
     return {"base": base, "key": key, "model": model, "source": source}
 
 

@@ -368,6 +368,52 @@ async def api_account_checkins(request: Request):
     return ok({"year": year, "month": month, "section": section, "days": days})
 
 
+@app.post("/api/account/password")
+async def api_account_password(request: Request):
+    """修改密码：校验旧密码 + 新密码规则，成功后仅更新哈希。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    body = await json_body(request)
+    old_password = str(body.get("oldPassword") or "")
+    new_password = str(body.get("newPassword") or "")
+    confirm = str(body.get("confirmPassword") or "")
+    if not old_password:
+        return fail(400, "请输入当前密码")
+    if not PASSWORD_MIN_LEN <= len(new_password) <= PASSWORD_MAX_LEN:
+        return fail(400, "密码长度需为 {} 到 {} 位".format(PASSWORD_MIN_LEN, PASSWORD_MAX_LEN))
+    if re.fullmatch(r"\d+", new_password):
+        return fail(400, "密码不能全是数字")
+    if new_password != confirm:
+        return fail(400, "两次输入的密码不一致")
+    if new_password == old_password:
+        return fail(400, "新密码不能与当前密码相同")
+
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT username, password_hash FROM users WHERE id = %s LIMIT 1", (uid,)
+            )
+            row = cur.fetchone()
+            if not row or not check_password_hash(row["password_hash"], old_password):
+                return fail(400, "当前密码不正确")
+            if new_password == row["username"]:
+                return fail(400, "密码不能与用户名相同")
+            cur.execute(
+                "UPDATE users SET password_hash = %s WHERE id = %s",
+                (hash_password(new_password), uid),
+            )
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        _LOG.exception("[account:password] %s", exc)
+        return fail(500, "修改密码失败")
+    finally:
+        conn.close()
+    return ok({"ok": True})
+
+
 @app.get("/api/settings")
 async def api_settings_get(request: Request):
     uid, err = resolve(request)

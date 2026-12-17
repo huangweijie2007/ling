@@ -6075,6 +6075,52 @@
   }
 
 
+  /* ---------- 修改密码 ---------- */
+  function bindPasswordForm() {
+    var form = document.getElementById("passwordForm");
+    if (!form) return;
+    var msg = document.getElementById("passwordMsg");
+    var submit = document.getElementById("passwordSubmit");
+
+    function show(text, isOk) {
+      if (!msg) return;
+      msg.textContent = text || "";
+      msg.hidden = !text;
+      msg.classList.toggle("is-ok", !!isOk);
+    }
+
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var oldInput = document.getElementById("pwdOld");
+      var newInput = document.getElementById("pwdNew");
+      var confirmInput = document.getElementById("pwdConfirm");
+      var oldPassword = oldInput ? oldInput.value : "";
+      var newPassword = newInput ? newInput.value : "";
+      var confirmPassword = confirmInput ? confirmInput.value : "";
+      if (!oldPassword) { show("请输入当前密码"); return; }
+      if (newPassword.length < 8 || newPassword.length > 64) { show("密码长度需为 8 到 64 位"); return; }
+      if (/^\d+$/.test(newPassword)) { show("密码不能全是数字"); return; }
+      if (newPassword !== confirmPassword) { show("两次输入的密码不一致"); return; }
+      if (submit) submit.disabled = true;
+      apiJson("/api/account/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          oldPassword: oldPassword,
+          newPassword: newPassword,
+          confirmPassword: confirmPassword
+        })
+      }).then(function () {
+        form.reset();
+        show("密码已更新，下次登录请用新密码", true);
+      }).catch(function (err) {
+        show(err && err.message ? err.message : "修改密码失败");
+      }).then(function () {
+        if (submit) submit.disabled = false;
+      });
+    });
+  }
+
   /* ---------- 启动 ---------- */
   var inited = false;
   function init() {
@@ -6097,6 +6143,7 @@
     bindConfirm();
     initAssistant();
     initSettings();
+    bindPasswordForm();
     var bootSection = "";
     try { bootSection = new URLSearchParams(location.search).get("section") || ""; } catch (e) { bootSection = ""; }
     if (!SECTIONS[bootSection]) bootSection = navOrder[0] || "study";

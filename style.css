@@ -5491,5 +5491,28 @@ body[data-theme="light"] .timer-settings input:focus { border-color: var(--accen
   cursor: not-allowed;
 }
 
+/* ============================================================
+   账号页 · 修改密码
+   ============================================================ */
+.account-card {
+  margin-top: var(--sp-5);
+  padding: var(--sp-5);
+  border-radius: var(--r-lg);
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  box-shadow: var(--glass-shadow);
+}
+.password-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+}
+.password-actions { display: flex; justify-content: flex-end; }
+.account-note { margin: 0; font-size: 12px; color: var(--warn); }
+.account-note.is-ok { color: var(--ok); }
+.account-note[hidden] { display: none; }
+
+
 
 
