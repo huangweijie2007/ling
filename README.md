@@ -17,7 +17,7 @@
 - **多会话与长期记忆**：会话列表 / 归档 / 重开、单会话 200 条截断、L2 档案 + L3 摘要 + L4 周月画像
 - **语音朗读（TTS）**：助手回复完成后用浏览器 Web Speech Synthesis 朗读（`zh-CN`，默认开启，开关存 `localStorage`）
 - **语音输入**：点麦克风录音（最长 60 秒）→ 上传 `POST /api/asr` → 服务端 `qwen3-asr-flash` 转文字填入输入框；服务端不可用时回退浏览器识别
-- **站内通知**：铃铛 + 未读角标 + 通知中心
+- **修改密码**：账号页填旧密码 + 新密码（8–64 位、不能全数字）即可更新
 
 ## 技术栈
 
@@ -93,7 +93,7 @@ SESSION_COOKIE_SECURE=0
 # API key 加密主密钥（必填，32 字节 base64）：openssl rand -base64 32
 KEY_ENCRYPTION_KEY=<base64>
 
-# 模型（coach 的 base/model 只从这里读；页面「AI 配置」不改变它们）
+# 模型（系统级 key 的 base/model 从这里读；账号自配 key 时以设置页保存的 base/model 为准）
 AI_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 AI_MODEL=qwen3-vl-plus
 # 语音识别模型（可选，默认 qwen3-asr-flash）
@@ -103,7 +103,6 @@ AI_MODEL=qwen3-vl-plus
 
 # 可选
 REGISTER_MODE=open          # open / invite / closed
-NOTIFY_RETENTION_DAYS=30
 PORT=5500
 HOST=127.0.0.1
 LING_RELOAD=0
@@ -132,38 +131,36 @@ uvicorn fastapi_app.main:app --host 127.0.0.1 --port 5500 --workers 2 --timeout-
 | `SESSION_SECRET` | 是 | `ridebook-dev-secret` | 会话签名密钥，生产必须换随机值 |
 | `SESSION_COOKIE_SECURE` | 否 | 关 | HTTPS 就绪后设 1 |
 | `KEY_ENCRYPTION_KEY` | 是 | 无 | API key 加密主密钥（32 字节 base64），丢失则 `api_keys` 不可恢复 |
-| `AI_BASE_URL` / `AI_MODEL` | 否 | `https://api.deepseek.com` / `deepseek-chat` | coach 与助手的 base/model 只读此处；需要视觉时填支持 `image_url` 的通道（如 `qwen3-vl-plus`） |
+| `AI_BASE_URL` / `AI_MODEL` | 否 | `https://api.deepseek.com` / `deepseek-chat` | 系统级 key 的 base/model 来源；账号自配 key 时改用设置页保存的 base/model（留空回落此处）。需要视觉时填支持 `image_url` 的通道（如 `qwen3-vl-plus`） |
 | `ASR_MODEL` | 否 | `qwen3-asr-flash` | 语音输入使用的 DashScope 原生 ASR 模型 |
 | `AI_API_KEY` | 否 | 空 | 过渡期明文 key（导入后删除） |
 | `AI_SECRET_KEY` | 否 | 回退到 `SESSION_SECRET` | 旧版 Fernet 密文解密用 |
 | `DEEPSEEK_BASE_URL` / `DEEPSEEK_MODEL` / `DEEPSEEK_API_KEY` | 否 | 空 | 优先级高于 `AI_*` |
 | `DOUBAO_BASE_URL` / `DOUBAO_MODEL` / `DOUBAO_API_KEY` | 否 | 空 | 豆包通道 |
 | `REGISTER_MODE` | 否 | `open` | `open` / `invite` / `closed` |
-| `NOTIFY_RETENTION_DAYS` | 否 | `30` | 通知保留天数 |
 | `PORT` / `HOST` / `LING_RELOAD` | 否 | `5500` / `127.0.0.1` / 关 | 仅 `python -m fastapi_app.main` 生效 |
 
 模型 key 优先级：
-- **coach（`/api/ai/coach`）**：`api_keys` 账号自配 key（`user_id` 非空）→ 系统级 key（`user_id IS NULL`）；base/model 只读 `.env` 的 `DEEPSEEK_*` → `AI_*`。
+- **coach（`/api/ai/coach`）**：`api_keys` 账号自配 key（`user_id` 非空）→ 系统级 key（`user_id IS NULL`）。base/model：账号自配 key 时优先用设置页保存的 `user_settings.ai_base` / `ai_model`（留空回落 `.env`）；用系统级 key 时只读 `.env` 的 `DEEPSEEK_*` → `AI_*`。
 - **旧 assistant 兼容路由**：账号 key → 系统 key → `DOUBAO_*` → `.env AI_API_KEY`。
-- 页面「AI 配置」只保存 key，「测试」按钮用页面填写的 base/model 做一次性探测，不改变 coach 生效配置。
+- 页面「AI 配置」保存 key 与 base/model；「测试」按钮用页面填写的值做一次性探测，保存后对 coach 生效（仅限账号自配 key 的场景）。
 
 ## AI 配置与已知限制
 
 | 主题 | 说明 |
 |---|---|
-| base/model 生效方式 | 只认 `.env`；页面里改 base/model 对 coach 无效，避免误以为已切换模型 |
+| base/model 生效方式 | 账号自配 key 时以设置页保存的 base/model 为准（留空回落 `.env`）；用系统级 key 时只认 `.env`，页面里改 base/model 不影响系统级通道 |
 | 系统级 key | 加密存于 `api_keys`（`user_id IS NULL`），全站可用；新 key 按 id 递增读取，旧行保留可回滚 |
 | 语音输入 | 走服务端 `qwen3-asr-flash`；未配置 key 时回退浏览器识别（国内网络通常 `network` 失败） |
-| remind / clean | `cron_jobs.py` 只有 `plan` / `memory`；通知提醒与清理**未实现**，crontab 不要启用 |
-| 改密入口 | 当前无「修改密码」页面/接口，账号密码需直接改库或重置脚本处理 |
+| 提醒规则 UI | 设置页可开关 4 类提醒并调参数（存 `reminder_rules` 表）；当前无定时任务消费这些规则 |
+| 改密入口 | 账号页提供「修改密码」（校验旧密码 + 8–64 位、不能全数字）；忘记密码仍需直接改库或重置脚本 |
 | 测试账号 | 回归用临时账号需自行清理（`users` 外键级联），上线前确认未混入真实数据 |
-| 通知保留期 | `NOTIFY_RETENTION_DAYS` 目前无自动清理任务消费 |
 
 ## 数据库
 
 启动时 `init_database()` 幂等完成下列动作，不需要手工迁移：
 
-- 建表：`users`、`tasks`、`daily_progress`、`quit_habits`、`user_settings`、`reminder_rules`、`ai_sessions`、`ai_messages`、`ai_memories`、`ai_plans`、`api_keys`、`notifications`
+- 建表：`users`、`tasks`、`daily_progress`、`quit_habits`、`user_settings`、`reminder_rules`、`ai_sessions`、`ai_messages`、`ai_memories`、`ai_plans`、`api_keys`
 - 补列：`tasks` 的 `url` / `last_done_at` / `start_date` / `end_date` / `done_dates`、`ai_sessions` 的 `title` 等
 - 全表 `user_id` 归属 + `fk_*_user` 外键级联
 

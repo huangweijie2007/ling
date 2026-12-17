@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """凌时 cron 任务入口（Linux 标准，JSON 行日志）。
 
-子任务（crontab 素材见 deploy/notifications-cron.md）：
+子任务（crontab 素材见 deploy/deploy_checklist.md）：
   plan   计划生成：读任务/打卡/画像（真实数据）→ deepseek-chat 生成当日/当周计划
          → 存 ai_plans（同 scope 同日期已生成则跳过）
   memory 记忆维护：收尾超期会话（生成 L3 摘要）+ L4 周度画像（本周已有则跳过，--force 强制）
