@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="style.css?v=20261216c" />
+  <link rel="stylesheet" href="style.css?v=20261221s" />
 </head>
 <body data-section="study">
   <div class="atmosphere" aria-hidden="true">
@@ -60,6 +60,13 @@
           <span class="nav-label">阅读</span>
           <span class="nav-count" data-count="reading">0</span>
         </button>
+        <button class="nav-item" type="button" data-section="todo">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg>
+          </span>
+          <span class="nav-label">待办</span>
+          <span class="nav-count" data-count="todo">0</span>
+        </button>
         <button class="nav-item" type="button" data-section="calendar">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
@@ -103,16 +110,47 @@
             <p class="view-sub">给每个学习计划定个目标，一点一点推进。</p>
           </header>
           <div class="view-body">
-            <div class="stats" data-stats="study"></div>
+            <div class="study-main">
+              <div class="stats" data-stats="study"></div>
 
-            <div class="group-head">
-              <div class="group-head-main">
-                <span class="group-title">我的任务</span>
-                <button class="group-eye" type="button" data-eye-toggle="study" aria-pressed="false" aria-label="只看今天的任务" title="只看今天的任务"></button>
+              <div class="group-head">
+                <div class="group-head-main">
+                  <span class="group-title">我的任务</span>
+                  <button class="group-eye" type="button" data-eye-toggle="study" aria-pressed="false" aria-label="只看今天的任务" title="只看今天的任务"></button>
+                </div>
+                <span class="group-count" data-count-label="study">0 项</span>
               </div>
-              <span class="group-count" data-count-label="study">0 项</span>
+              <div class="list" data-list="study"></div>
             </div>
-            <div class="list" data-list="study"></div>
+            <aside class="study-checkin-panel" id="studyCheckinPanel">
+              <header class="checkin-head">
+                <div class="checkin-heading">
+                  <span class="checkin-kicker">打卡记录</span>
+                  <h2 class="checkin-title">学习打卡</h2>
+                </div>
+                <p class="study-checkin-quote" id="studyCheckinQuote"></p>
+              </header>
+              <div class="checkin-monthbar">
+                <button class="checkin-nav" id="studyCheckinPrev" type="button" aria-label="上个月">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <span class="checkin-month" id="studyCheckinMonthLabel">2026 年 12 月</span>
+                <button class="checkin-nav" id="studyCheckinNext" type="button" aria-label="下个月">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+              </div>
+              <div class="checkin-week" aria-hidden="true">
+                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              </div>
+              <div class="study-cal-viewport" id="studyCalViewport">
+                <div class="study-cal-track" id="studyCalTrack">
+                  <div class="study-cal-pane" data-offset="-1"></div>
+                  <div class="study-cal-pane" data-offset="0" id="studyCheckinGrid"></div>
+                  <div class="study-cal-pane" data-offset="1"></div>
+                </div>
+              </div>
+              <p class="checkin-hint" id="studyCheckinHint">累计学习 0 天   连续学习 0 天</p>
+            </aside>
           </div>
         </section>
 
@@ -123,16 +161,46 @@
             <p class="view-sub">把训练拆成能数得清的次数，每完成一次就离目标近一点。</p>
           </header>
           <div class="view-body">
-            <div class="stats" data-stats="exercise"></div>
+            <div class="exercise-main">
+              <div class="stats" data-stats="exercise"></div>
 
-            <div class="group-head">
-              <div class="group-head-main">
-                <span class="group-title">我的任务</span>
-                <button class="group-eye" type="button" data-eye-toggle="exercise" aria-pressed="false" aria-label="只看今天的任务" title="只看今天的任务"></button>
+              <div class="group-head">
+                <div class="group-head-main">
+                  <span class="group-title">我的任务</span>
+                  <button class="group-eye" type="button" data-eye-toggle="exercise" aria-pressed="false" aria-label="只看今天的任务" title="只看今天的任务"></button>
+                </div>
+                <span class="group-count" data-count-label="exercise">0 项</span>
               </div>
-              <span class="group-count" data-count-label="exercise">0 项</span>
+              <div class="list" data-list="exercise"></div>
             </div>
-            <div class="list" data-list="exercise"></div>
+            <aside class="exercise-checkin-panel" id="exerciseCheckinPanel">
+              <header class="checkin-head">
+                <div class="checkin-heading">
+                  <span class="checkin-kicker">打卡记录</span>
+                  <h2 class="checkin-title">锻炼打卡</h2>
+                </div>
+              </header>
+              <div class="checkin-monthbar">
+                <button class="checkin-nav" id="exerciseCheckinPrev" type="button" aria-label="上个月">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <span class="checkin-month" id="exerciseCheckinMonthLabel">2026 年 12 月</span>
+                <button class="checkin-nav" id="exerciseCheckinNext" type="button" aria-label="下个月">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+              </div>
+              <div class="checkin-week" aria-hidden="true">
+                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              </div>
+              <div class="exercise-cal-viewport" id="exerciseCalViewport">
+                <div class="exercise-cal-track" id="exerciseCalTrack">
+                  <div class="exercise-cal-pane" data-offset="-1"></div>
+                  <div class="exercise-cal-pane" data-offset="0" id="exerciseCheckinGrid"></div>
+                  <div class="exercise-cal-pane" data-offset="1"></div>
+                </div>
+              </div>
+              <p class="checkin-hint" id="exerciseCheckinHint">累计锻炼 0 天   连续锻炼 0 天</p>
+            </aside>
           </div>
         </section>
 
@@ -143,13 +211,68 @@
             <p class="view-sub">一本书一个目标，按页推进，读完那一刻会很有成就感。</p>
           </header>
           <div class="view-body">
-            <div class="stats" data-stats="reading"></div>
+            <div class="reading-main">
+              <div class="stats" data-stats="reading"></div>
 
-            <div class="group-head">
-              <span class="group-title">我的任务</span>
-              <span class="group-count" data-count-label="reading">0 项</span>
+              <div class="group-head">
+                <span class="group-title">我的任务</span>
+                <span class="group-count" data-count-label="reading">0 项</span>
+              </div>
+              <div class="list" data-list="reading"></div>
             </div>
-            <div class="list" data-list="reading"></div>
+            <aside class="reading-checkin-panel" id="readingCheckinPanel">
+              <header class="checkin-head">
+                <div class="checkin-heading">
+                  <span class="checkin-kicker">打卡记录</span>
+                  <h2 class="checkin-title">阅读打卡</h2>
+                </div>
+              </header>
+              <div class="checkin-monthbar">
+                <button class="checkin-nav" id="readingCheckinPrev" type="button" aria-label="上个月">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <span class="checkin-month" id="readingCheckinMonthLabel">2026 年 12 月</span>
+                <button class="checkin-nav" id="readingCheckinNext" type="button" aria-label="下个月">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+              </div>
+              <div class="checkin-week" aria-hidden="true">
+                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              </div>
+              <div class="reading-cal-viewport" id="readingCalViewport">
+                <div class="reading-cal-track" id="readingCalTrack">
+                  <div class="reading-cal-pane" data-offset="-1"></div>
+                  <div class="reading-cal-pane" data-offset="0" id="readingCheckinGrid"></div>
+                  <div class="reading-cal-pane" data-offset="1"></div>
+                </div>
+              </div>
+              <p class="checkin-hint" id="readingCheckinHint">累计阅读 0 天   连续阅读 0 天</p>
+            </aside>
+          </div>
+        </section>
+
+        <section class="view todo-view" data-view="todo">
+          <header class="view-header">
+            <span class="kicker">清单</span>
+            <h1 class="view-title">待办</h1>
+            <p class="view-sub">把要做的事放在一处，完成一件，轻轻划掉一件。</p>
+          </header>
+          <div class="view-body">
+            <div class="stats" data-stats="todo" id="todoStats"></div>
+            <div class="todo-shell">
+              <div class="todo-toolbar">
+                <label class="todo-search">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                  <input id="todoSearch" type="search" placeholder="搜索待办" aria-label="搜索待办" />
+                </label>
+              </div>
+              <div class="todo-list" id="todoList" aria-live="polite" data-list="todo"></div>
+              <div class="todo-empty" id="todoEmpty" hidden>
+                <span class="todo-empty-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/></svg></span>
+                <strong>清单还是空的</strong>
+                <span>点右下角，写下第一件要做的事</span>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -221,10 +344,6 @@
                   </div>
                 </div>
                 <div class="assistant-ops">
-                  <button class="assistant-op" id="assistantTodayPlan" type="button"
-                    aria-haspopup="true" aria-expanded="false" aria-controls="assistantPlanPanel">今日计划</button>
-                  <button class="assistant-op" id="assistantWeekly" type="button">本周画像</button>
-                  <button class="assistant-op" id="assistantMonthly" type="button">本月画像</button>
                   <button class="assistant-op" id="assistantEnd" type="button">结束会话</button>
                   <button class="assistant-op" id="assistantNew" type="button">新会话</button>
                   <button class="assistant-op assistant-op-toggle" id="assistantTtsBtn" type="button"
@@ -232,17 +351,8 @@
                 </div>
               </div>
               <div class="assistant-messages" id="assistantMessages" aria-live="polite"></div>
-              <div class="assistant-plan-panel" id="assistantPlanPanel" hidden>
-                <div class="assistant-plan-head">
-                  <span class="assistant-plan-title">今日计划 · <span id="assistantPlanDate"></span></span>
-                  <button class="assistant-plan-close" type="button" id="assistantPlanClose" aria-label="关闭计划面板">✕</button>
-                </div>
-                <div class="assistant-plan-body" id="assistantPlanBody">加载中…</div>
-              </div>
               <div class="assistant-chips" id="assistantChips" role="group" aria-label="试试这样问">
                 <button class="assistant-chip" type="button" data-assistant-prompt="我今天有哪些学习任务？">今日任务</button>
-                <button class="assistant-chip" type="button" data-assistant-prompt="帮我创建一个阅读任务：每天 20 页，从明天开始">新建阅读任务</button>
-                <button class="assistant-chip" type="button" data-assistant-prompt="帮我创建一个每天背 30 个单词的学习任务，坚持 21 天">新建学习任务</button>
                 <button class="assistant-chip" type="button" data-assistant-prompt="我这周完成得怎么样？">本周复盘</button>
               </div>
               <div class="assistant-img-preview" id="assistantImgPreview" hidden>
@@ -738,14 +848,6 @@
           </label>
         </div>
 
-        <div class="sheet-group" id="stepGroup">
-          <div class="sheet-row sheet-row--stack">
-            <span class="sheet-label">子步骤（最多 50 条）</span>
-            <div class="step-editor" id="stepList"></div>
-            <button class="step-add" type="button" id="stepAddBtn">＋ 添加步骤</button>
-          </div>
-        </div>
-
         <div class="sheet-group sheet-group--dates" id="dateGroup">
           <button class="sheet-row sheet-date-toggle" type="button" id="dateToggle" aria-expanded="false" aria-controls="dateBody">
             <span class="sheet-label">日程安排</span>
@@ -822,6 +924,136 @@
     </form>
   </div>
 
+  <div class="modal modal--sheet todo-modal" id="todoModal" hidden>
+    <div class="modal-backdrop" data-todo-close="1"></div>
+    <form class="modal-card sheet todo-sheet" id="todoForm" autocomplete="off" novalidate>
+      <span class="sheet-grab" aria-hidden="true"></span>
+      <header class="sheet-head">
+        <button class="sheet-icon" type="button" data-todo-close="1" aria-label="关闭待办编辑">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+        <div class="sheet-heading">
+          <span class="sheet-kicker">清单</span>
+          <h2 class="sheet-title" id="todoModalTitle">新建待办</h2>
+        </div>
+        <button class="sheet-icon sheet-icon--accent" type="submit" aria-label="保存待办" title="保存待办">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg>
+        </button>
+      </header>
+      <div class="sheet-body">
+        <div class="sheet-group todo-title-group">
+          <label class="sheet-field">
+            <input class="sheet-field-input" name="title" type="text" maxlength="160" placeholder="要做点什么？" required />
+          </label>
+          <label class="sheet-field">
+            <input class="sheet-field-input" name="location" type="text" maxlength="160" placeholder="备注（选填）" />
+          </label>
+        </div>
+
+        <div class="sheet-group sheet-group--dates todo-date-group" id="todoDateGroup">
+          <button class="sheet-row sheet-date-toggle" type="button" id="todoDateToggle" aria-expanded="false" aria-controls="todoDateBody">
+            <span class="sheet-label">日程安排</span>
+            <span class="sheet-value">
+              <span class="sheet-date-sum" id="todoDateSummary">未设置</span>
+              <span class="sheet-date-caret" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </span>
+            </span>
+          </button>
+          <div class="sheet-date-body" id="todoDateBody" hidden>
+            <label class="sheet-row">
+              <span class="sheet-label">日期</span>
+              <span class="sheet-value">
+                <input type="hidden" name="date" />
+                <button class="sheet-date-btn" type="button" id="todoDateBtn">
+                  <span class="sheet-date-label is-empty" id="todoDateLabel">未设置</span>
+                  <span class="sheet-date-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2.5"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
+                  </span>
+                </button>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="sheet-group todo-options-group">
+          <div class="sheet-row todo-input-row">
+            <span class="sheet-label">重复</span>
+            <div class="todo-field-select" data-todo-select="repeat">
+              <button class="todo-select-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                <span class="todo-select-value"><span data-todo-select-text>一次性待办</span></span>
+                <span class="todo-select-caret" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
+              </button>
+              <input type="hidden" name="repeat" value="none" />
+              <ul class="todo-select-menu" role="listbox" aria-label="重复" hidden>
+                <li role="option" data-value="none" aria-selected="true">一次性待办<span class="todo-option-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12 4 4 8-9"/></svg></span></li>
+                <li role="option" data-value="daily" aria-selected="false">每天<span class="todo-option-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12 4 4 8-9"/></svg></span></li>
+                <li role="option" data-value="weekly" aria-selected="false">每周<span class="todo-option-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12 4 4 8-9"/></svg></span></li>
+                <li role="option" data-value="monthly" aria-selected="false">每月<span class="todo-option-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12 4 4 8-9"/></svg></span></li>
+              </ul>
+            </div>
+          </div>
+          <div class="sheet-row todo-input-row">
+            <span class="sheet-label">优先级</span>
+            <div class="todo-field-select" data-todo-select="priority">
+              <button class="todo-select-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                <span class="todo-select-value"><span data-todo-select-text>无</span></span>
+                <span class="todo-select-caret" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
+              </button>
+              <input type="hidden" name="priority" value="none" />
+              <ul class="todo-select-menu" role="listbox" aria-label="优先级" hidden>
+                <li role="option" data-value="none" aria-selected="true">无<span class="todo-option-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12 4 4 8-9"/></svg></span></li>
+                <li role="option" data-value="high" aria-selected="false">高<span class="todo-option-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12 4 4 8-9"/></svg></span></li>
+                <li role="option" data-value="medium" aria-selected="false">中<span class="todo-option-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12 4 4 8-9"/></svg></span></li>
+                <li role="option" data-value="low" aria-selected="false">低<span class="todo-option-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12 4 4 8-9"/></svg></span></li>
+              </ul>
+            </div>
+          </div>
+          <div class="sheet-row todo-input-row">
+            <span class="sheet-label">类型</span>
+            <div class="todo-field-select todo-field-select--category" data-todo-select="category">
+              <button class="todo-select-trigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+                <span class="todo-select-value">
+                  <i class="todo-category-dot" id="todoCategoryDot" data-category="yellow" aria-hidden="true"></i>
+                  <span data-todo-select-text>黄色</span>
+                </span>
+                <span class="todo-select-caret" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </span>
+              </button>
+              <input type="hidden" name="category" value="yellow" />
+              <ul class="todo-select-menu" role="listbox" aria-label="类型" hidden>
+                <li role="option" data-value="yellow" aria-selected="true"><span class="todo-option-main"><i class="todo-option-dot" data-category="yellow" aria-hidden="true"></i>黄色</span><span class="todo-option-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12 4 4 8-9"/></svg></span></li>
+                <li role="option" data-value="green" aria-selected="false"><span class="todo-option-main"><i class="todo-option-dot" data-category="green" aria-hidden="true"></i>绿色</span><span class="todo-option-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12 4 4 8-9"/></svg></span></li>
+                <li role="option" data-value="blue" aria-selected="false"><span class="todo-option-main"><i class="todo-option-dot" data-category="blue" aria-hidden="true"></i>蓝色</span><span class="todo-option-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12 4 4 8-9"/></svg></span></li>
+                <li role="option" data-value="purple" aria-selected="false"><span class="todo-option-main"><i class="todo-option-dot" data-category="purple" aria-hidden="true"></i>紫色</span><span class="todo-option-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12 4 4 8-9"/></svg></span></li>
+                <li role="option" data-value="red" aria-selected="false"><span class="todo-option-main"><i class="todo-option-dot" data-category="red" aria-hidden="true"></i>红色</span><span class="todo-option-check" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 12 4 4 8-9"/></svg></span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="sheet-group todo-subtasks-group">
+          <div class="sheet-row sheet-row--stack">
+            <span class="sheet-label">子待办 <span class="todo-subtask-count" id="todoSubtaskCount">0</span></span>
+            <div class="todo-subtask-editor" id="todoSubtaskEditor"></div>
+            <button class="todo-subtask-add" id="todoSubtaskAdd" type="button">＋ 添加子待办</button>
+          </div>
+        </div>
+      </div>
+      <footer class="sheet-foot todo-sheet-foot">
+        <button class="btn-ghost todo-delete" id="todoDeleteBtn" type="button" hidden>删除</button>
+        <span class="todo-foot-spacer"></span>
+        <button class="btn-ghost" type="button" data-todo-close="1">取消</button>
+        <button class="btn-primary" id="todoSubmitBtn" type="submit">创建待办</button>
+      </footer>
+    </form>
+  </div>
+
   <div class="modal" id="checkinModal" hidden>
     <div class="modal-backdrop" data-close="1"></div>
     <section class="modal-card checkin-card" role="dialog" aria-modal="true" aria-labelledby="checkinTitle">
@@ -857,20 +1089,12 @@
       <button class="modal-close" type="button" data-timer-close="1" aria-label="关闭">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
       </button>
-      <div class="timer-kicker" id="timerKicker">正向计时</div>
-      <div class="timer-phase" id="timerPhase">专注</div>
+      <div class="timer-kicker" id="timerKicker">倒计时</div>
       <h2 class="timer-title" id="timerTitle">任务名称</h2>
       <div class="timer-clock" id="timerClock">30:00</div>
-      <div class="timer-round" id="timerRound">第 1 / 4 轮</div>
       <div class="timer-actions">
         <button class="btn-timer-cancel" type="button" data-timer-close="1">结束</button>
-        <button class="btn-timer-skip" id="timerSkipBtn" type="button" hidden>跳过休息</button>
         <button class="btn-timer-toggle" id="timerToggleBtn" type="button">暂停</button>
-      </div>
-      <div class="timer-settings">
-        <label>专注<input id="tmWork" type="number" min="1" max="180" value="25" /><span>分</span></label>
-        <label>短休<input id="tmShort" type="number" min="1" max="60" value="5" /><span>分</span></label>
-        <label>长休<input id="tmLong" type="number" min="1" max="120" value="15" /><span>分</span></label>
       </div>
     </div>
   </div>
@@ -879,6 +1103,7 @@
     <div class="modal-backdrop" data-confirm-close="1"></div>
     <div class="modal-card confirm-card" role="alertdialog" aria-modal="true"
          aria-labelledby="confirmTitle" aria-describedby="confirmText">
+      <div class="dialog-kicker dialog-kicker-danger"><span class="dialog-kicker-dot" aria-hidden="true"></span>操作确认</div>
       <span class="confirm-icon" id="confirmIcon" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
       </span>
@@ -887,6 +1112,22 @@
       <div class="confirm-actions">
         <button class="confirm-btn" type="button" id="confirmCancel" data-confirm-close="1">取消</button>
         <button class="confirm-btn confirm-btn-danger" type="button" id="confirmOk">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="renameSessionModal" hidden>
+    <div class="modal-backdrop" data-rename-close="1"></div>
+    <div class="modal-card rename-card" role="dialog" aria-modal="true"
+         aria-labelledby="renameSessionTitle">
+      <div class="dialog-kicker"><span class="dialog-kicker-dot" aria-hidden="true"></span>会话 · 重命名</div>
+      <h2 class="rename-title" id="renameSessionTitle">重命名会话</h2>
+      <p class="rename-text">换一个之后能一眼认出的名字，历史消息不受影响。</p>
+      <input class="rename-input" id="renameSessionInput" type="text" maxlength="60"
+             placeholder="输入会话名称" autocomplete="off" spellcheck="false" />
+      <div class="rename-actions">
+        <button class="confirm-btn" type="button" id="renameSessionCancel" data-rename-close="1">取消</button>
+        <button class="confirm-btn confirm-btn-primary" type="button" id="renameSessionOk">保存</button>
       </div>
     </div>
   </div>
@@ -926,6 +1167,7 @@
         </div>
       </div>
       <div class="dp-foot">
+        <button class="dp-clear" type="button" id="dpClear" hidden>清除日期</button>
         <button class="dp-today" type="button" id="dpToday">回到今天</button>
         <span class="dp-hint">上下滑动切换月份</span>
       </div>
@@ -933,6 +1175,6 @@
   </div>
 
   <script src="auth.js?v=20261212"></script>
-  <script src="app.js?v=20261216c"></script>
+  <script src="app.js?v=20261221s"></script>
 </body>
 </html>

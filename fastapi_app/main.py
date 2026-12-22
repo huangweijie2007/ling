@@ -71,6 +71,7 @@ from .core.logic import (
     clean_assistant_actions,
     cleanup_failed_image_turn,
     clean_task,
+    clean_todo_input,
     coach_history,
     coach_memory,
     coach_sse,
@@ -94,6 +95,7 @@ from .core.logic import (
     save_api_key,
     settings_payload,
     task_json,
+    todo_json,
     validate_image_data,
     validate_video_data,
     VIDEO_PROMPT_RULE,
@@ -663,6 +665,219 @@ async def api_tasks_put(section: str, request: Request):
         conn.close()
 
     return ok({"ok": True, "tasks": cleaned, "stats": stats})
+
+
+# ---------------- ②-c 待办（全部归属当前账号） ----------------
+@app.get("/api/todos")
+async def api_todos_get(request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM todos WHERE user_id = %s "
+                "ORDER BY done ASC, due_date IS NULL ASC, due_date ASC, created_at DESC",
+                (uid,),
+            )
+            todos = [todo_json(row) for row in cur.fetchall()]
+    except Exception as exc:  # noqa: BLE001
+        _LOG.exception("[todos:get] %s", exc)
+        return fail(500, "读取待办失败")
+    finally:
+        conn.close()
+    return ok({"todos": todos})
+
+
+@app.post("/api/todos")
+async def api_todos_post(request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    body = await json_body(request)
+    cleaned, error = clean_todo_input(body)
+    if error:
+        return fail(400, error)
+    now_ms = int(time.time() * 1000)
+    completed_at = now_ms if cleaned["done"] else 0
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT COALESCE(MAX(sort), -1) + 1 AS next_sort FROM todos WHERE user_id = %s",
+                (uid,),
+            )
+            next_row = cur.fetchone()
+            next_sort = int(next_row["next_sort"] or 0)
+            cur.execute(
+                "INSERT INTO todos (user_id, title, due_date, due_time, duration, repeat_rule, "
+                "priority, category, location, subtasks, done, completed_at, created_at, updated_at, sort) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                (
+                    uid, cleaned["title"], cleaned["due_date"], cleaned["due_time"],
+                    cleaned["duration"], cleaned["repeat_rule"], cleaned["priority"],
+                    cleaned["category"], cleaned["location"], cleaned["subtasks"],
+                    cleaned["done"], completed_at, now_ms, now_ms, next_sort,
+                ),
+            )
+            cur.execute(
+                "SELECT * FROM todos WHERE id = %s AND user_id = %s LIMIT 1",
+                (cur.lastrowid, uid),
+            )
+            row = cur.fetchone()
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        _LOG.exception("[todos:post] %s", exc)
+        return fail(500, "创建待办失败")
+    finally:
+        conn.close()
+    return ok({"todo": todo_json(row)})
+
+
+@app.put("/api/todos/{todo_id:int}")
+async def api_todos_put(todo_id: int, request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    body = await json_body(request)
+    cleaned, error = clean_todo_input(body, partial=True)
+    if error:
+        return fail(400, error)
+    conn = connect()
+    advanced = False
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT * FROM todos WHERE id = %s AND user_id = %s LIMIT 1",
+                (todo_id, uid),
+            )
+            row = cur.fetchone()
+            if not row:
+                conn.rollback()
+                return fail(404, "待办不存在")
+            if not cleaned:
+                conn.rollback()
+                return fail(400, "没有可修改的待办字段")
+
+            now_ms = int(time.time() * 1000)
+            old_done = bool(row.get("done"))
+            new_done = bool(cleaned.get("done", old_done))
+            if not old_done and new_done:
+                repeat_rule = cleaned.get("repeat_rule", row.get("repeat_rule") or "none")
+                due_date = cleaned["due_date"] if "due_date" in cleaned else row.get("due_date")
+                if repeat_rule != "none" and due_date:
+                    if isinstance(due_date, datetime):
+                        due_date = due_date.date()
+                    elif not isinstance(due_date, date):
+                        due_date = datetime.strptime(str(due_date), "%Y-%m-%d").date()
+                    today = date.today()
+                    while True:
+                        if repeat_rule == "daily":
+                            due_date += timedelta(days=1)
+                        elif repeat_rule == "weekly":
+                            due_date += timedelta(days=7)
+                        else:
+                            year = due_date.year + (1 if due_date.month == 12 else 0)
+                            month = 1 if due_date.month == 12 else due_date.month + 1
+                            if month == 12:
+                                following_month = date(year + 1, 1, 1)
+                            else:
+                                following_month = date(year, month + 1, 1)
+                            month_end = (following_month - timedelta(days=1)).day
+                            due_date = date(year, month, min(due_date.day, month_end))
+                        if due_date > today:
+                            break
+                    cleaned["due_date"] = due_date.isoformat()
+                    cleaned["done"] = 0
+                    cleaned["completed_at"] = now_ms
+                    advanced = True
+                else:
+                    cleaned["done"] = 1
+                    cleaned["completed_at"] = now_ms
+            elif old_done and not new_done:
+                cleaned["done"] = 0
+                cleaned["completed_at"] = 0
+
+            cleaned["updated_at"] = now_ms
+            assignments = ", ".join("{} = %s".format(key) for key in cleaned)
+            cur.execute(
+                "UPDATE todos SET {} WHERE id = %s AND user_id = %s".format(assignments),
+                tuple(cleaned.values()) + (todo_id, uid),
+            )
+            cur.execute(
+                "SELECT * FROM todos WHERE id = %s AND user_id = %s LIMIT 1",
+                (todo_id, uid),
+            )
+            row = cur.fetchone()
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        _LOG.exception("[todos:put] %s", exc)
+        return fail(500, "更新待办失败")
+    finally:
+        conn.close()
+    payload = {"todo": todo_json(row)}
+    if advanced:
+        payload["advanced"] = True
+    return ok(payload)
+
+
+@app.delete("/api/todos/{todo_id:int}")
+async def api_todos_delete(todo_id: int, request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM todos WHERE id = %s AND user_id = %s",
+                (todo_id, uid),
+            )
+            if cur.rowcount == 0:
+                conn.rollback()
+                return fail(404, "待办不存在")
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        _LOG.exception("[todos:delete] %s", exc)
+        return fail(500, "删除待办失败")
+    finally:
+        conn.close()
+    return ok({"ok": True})
+
+
+@app.post("/api/todos/order")
+async def api_todos_order(request: Request):
+    """按传入的 id 顺序写入 sort（1 次请求保存整列表顺序）。"""
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    body = await json_body(request)
+    ids = body.get("ids")
+    if not isinstance(ids, list):
+        return fail(400, "参数错误")
+    ids = [str(i)[:40] for i in ids][:1000]
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            for idx, todo_id in enumerate(ids):
+                if not todo_id.isdigit():
+                    continue
+                cur.execute(
+                    "UPDATE todos SET sort = %s WHERE id = %s AND user_id = %s",
+                    (idx, int(todo_id), uid),
+                )
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        _LOG.exception("[todos:order] %s", exc)
+        return fail(500, "排序保存失败")
+    finally:
+        conn.close()
+    return ok({"ok": True})
 
 
 # ---------------- ②-b 坚持（quit） ----------------

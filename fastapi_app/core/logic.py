@@ -85,7 +85,7 @@ ASSISTANT_SYSTEM_PROMPT = (
 
 SECTIONS = {"study", "exercise", "reading"}
 MODES = {"countup", "countdown", "none"}
-NAV_SECTIONS = ["study", "exercise", "reading", "calendar", "quit", "assistant"]
+NAV_SECTIONS = ["study", "exercise", "reading", "todo", "calendar", "quit", "assistant"]
 THEMES = {"dark", "light"}
 DARK_BGS = {"dark-swallower", "dark-deep-sea", "dark-nebula", "dark-darth-vader", "custom"}
 LIGHT_BGS = {"light-sky", "light-snow-forest", "light-saber", "light-mountain-evening", "custom"}
@@ -309,6 +309,28 @@ def init_database():
                 "INDEX idx_kb_scope (scope)"
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
             )
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS todos ("
+                "id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,"
+                "user_id INT UNSIGNED NOT NULL,"
+                "title VARCHAR(160) NOT NULL,"
+                "due_date DATE NULL,"
+                "due_time VARCHAR(5) NOT NULL DEFAULT '',"
+                "duration INT NOT NULL DEFAULT 0,"
+                "repeat_rule VARCHAR(12) NOT NULL DEFAULT 'none',"
+                "priority VARCHAR(8) NOT NULL DEFAULT 'none',"
+                "category VARCHAR(12) NOT NULL DEFAULT 'yellow',"
+                "location VARCHAR(160) NOT NULL DEFAULT '',"
+                "subtasks TEXT NULL,"
+                "done TINYINT NOT NULL DEFAULT 0,"
+                "completed_at BIGINT NOT NULL DEFAULT 0,"
+                "created_at BIGINT NOT NULL,"
+                "updated_at BIGINT NOT NULL,"
+                "sort BIGINT NOT NULL DEFAULT 0,"
+                "INDEX idx_todos_owner (user_id, done, due_date, id),"
+                "CONSTRAINT fk_todos_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            )
         conn.commit()
         # 旧表补列：任务打卡时间 / 账号自定义背景
         with conn.cursor() as cur:
@@ -356,6 +378,12 @@ def init_database():
                 cur.execute("SHOW COLUMNS FROM tasks LIKE %s", (col,))
                 if not cur.fetchone():
                     cur.execute("ALTER TABLE tasks ADD COLUMN %s %s" % (col, ddl))
+            # 待办排序：sort 越小越靠前，组内顺序由拖动决定（幂等补列）
+            cur.execute("SHOW COLUMNS FROM todos LIKE 'sort'")
+            if not cur.fetchone():
+                cur.execute(
+                    "ALTER TABLE todos ADD COLUMN sort BIGINT NOT NULL DEFAULT 0 AFTER updated_at"
+                )
             # 「坚持」排序：sort 越小越靠前，新习惯取 MIN(sort)-1（幂等补列）
             cur.execute("SHOW COLUMNS FROM quit_habits LIKE 'sort'")
             if not cur.fetchone():
@@ -439,7 +467,7 @@ def hash_password(password):
 
 # ---------- 功能入口 ----------
 # 用 /study、/calendar 这样的路径直接打开对应功能（配合前端 ?section= 参数）
-FEATURE_SECTIONS = ("study", "exercise", "reading", "calendar", "assistant")
+FEATURE_SECTIONS = ("study", "exercise", "reading", "todo", "calendar", "assistant")
 
 
 
@@ -500,6 +528,134 @@ def task_json(row):
         "repeatRule": str(row.get("repeat_rule") or ""),
         "steps": parse_steps_json(row.get("steps")),
     }
+
+
+def todo_json(row):
+    due_date = row.get("due_date")
+    return {
+        "id": str(row["id"]),
+        "title": row["title"],
+        "date": due_date.strftime("%Y-%m-%d") if hasattr(due_date, "strftime") else str(due_date or ""),
+        "time": row.get("due_time") or "",
+        "duration": int(row.get("duration") or 0),
+        "repeat": row.get("repeat_rule") or "none",
+        "priority": row.get("priority") or "none",
+        "category": row.get("category") or "yellow",
+        "location": row.get("location") or "",
+        "subtasks": parse_steps_json(row.get("subtasks")),
+        "done": bool(row.get("done")),
+        "completedAt": int(row.get("completed_at") or 0),
+        "createdAt": int(row.get("created_at") or 0),
+        "updatedAt": int(row.get("updated_at") or 0),
+        "sort": int(row.get("sort") or 0),
+    }
+
+
+def clean_todo_input(raw, partial=False):
+    if not isinstance(raw, dict):
+        return {}, "待办数据格式不正确"
+    cleaned = {}
+
+    if not partial or "title" in raw:
+        title = str(raw.get("title") or "").strip()
+        if not title:
+            return {}, "待办标题不能为空"
+        if len(title) > 160:
+            return {}, "待办标题不能超过 160 个字符"
+        cleaned["title"] = title
+
+    if not partial or "date" in raw:
+        value = str(raw.get("date") or "").strip()
+        if value:
+            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+                return {}, "待办日期格式应为 YYYY-MM-DD"
+            try:
+                datetime.strptime(value, "%Y-%m-%d")
+            except ValueError:
+                return {}, "待办日期格式应为 YYYY-MM-DD"
+        cleaned["due_date"] = value or None
+
+    if not partial or "time" in raw:
+        value = str(raw.get("time") or "").strip()
+        if value and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", value):
+            return {}, "待办时间格式应为 HH:MM"
+        cleaned["due_time"] = value
+
+    if not partial or "duration" in raw:
+        value = raw.get("duration", 0)
+        try:
+            if isinstance(value, bool):
+                raise ValueError
+            if isinstance(value, str) and not re.fullmatch(r"[+-]?\d+", value.strip()):
+                raise ValueError
+            duration = int(value)
+            if isinstance(value, float) and value != duration:
+                raise ValueError
+        except (TypeError, ValueError, OverflowError):
+            return {}, "待办时长需为 0 到 1440 的整数"
+        if not 0 <= duration <= 1440:
+            return {}, "待办时长需为 0 到 1440 的整数"
+        cleaned["duration"] = duration
+
+    if not partial or "repeat" in raw:
+        value = str(raw.get("repeat", "none") or "").strip().lower()
+        if value not in ("none", "daily", "weekly", "monthly"):
+            return {}, "重复规则仅支持 none、daily、weekly、monthly"
+        cleaned["repeat_rule"] = value
+
+    if not partial or "priority" in raw:
+        value = str(raw.get("priority", "none") or "").strip().lower()
+        if value not in ("none", "high", "medium", "low"):
+            return {}, "优先级仅支持 none、high、medium、low"
+        cleaned["priority"] = value
+
+    if not partial or "category" in raw:
+        value = str(raw.get("category", "yellow") or "").strip().lower()
+        if value not in ("yellow", "green", "blue", "purple", "red"):
+            return {}, "分类仅支持 yellow、green、blue、purple、red"
+        cleaned["category"] = value
+
+    if not partial or "location" in raw:
+        value = str(raw.get("location") or "").strip()
+        if len(value) > 160:
+            return {}, "地点不能超过 160 个字符"
+        cleaned["location"] = value
+
+    if not partial or "subtasks" in raw:
+        value = raw.get("subtasks", [])
+        if value is None:
+            value = []
+        if not isinstance(value, list):
+            return {}, "子任务格式不正确"
+        subtasks = []
+        for item in value:
+            if not isinstance(item, dict):
+                return {}, "子任务格式不正确"
+            text = str(item.get("text") or "").strip()
+            if not text:
+                continue
+            if len(text) > 120:
+                return {}, "子任务文本不能超过 120 个字符"
+            if len(subtasks) >= 20:
+                return {}, "子任务最多 20 条"
+            subtask_id = str(item.get("id") or "").strip()[:40]
+            if not subtask_id:
+                subtask_id = "s{:x}{:04x}".format(
+                    int(time.time() * 1000), int(time.time_ns() % 0xFFFF)
+                )
+            subtasks.append({"id": subtask_id, "text": text, "done": bool(item.get("done"))})
+        cleaned["subtasks"] = json.dumps(subtasks, ensure_ascii=False) if subtasks else None
+
+    if not partial or "done" in raw:
+        value = raw.get("done", False)
+        if isinstance(value, bool):
+            cleaned["done"] = int(value)
+        elif value in (0, 1):
+            cleaned["done"] = int(value)
+        else:
+            return {}, "完成状态仅支持布尔值或 0、1"
+
+    return cleaned, None
 
 
 def streak_from_days(days):
