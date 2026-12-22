@@ -1,56 +1,88 @@
-# -*- coding: utf-8 -*-
-"""Pydantic 请求模型（字段与 Flask 版 JSON 契约一一对应）。
+"""核心写接口的请求结构。业务规则与中文错误信息仍由各处理函数负责。"""
+from typing import Optional
 
-说明：Flask 版用 request.get_json(silent=True) 宽容解析，业务校验在 handler 内
-逐条返回中文文案；这里保留同样的宽容度（字段全部给默认值、extra="ignore"），
-避免 Pydantic 严格校验产生 422 而改变既有错误格式。
-"""
-from typing import Any, Dict, List, Optional
-
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, field_validator
 
 
-class RegisterIn(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+class RequestBody(BaseModel):
+    model_config = ConfigDict(extra="ignore", hide_input_in_errors=True)
+
+
+class LoginIn(RequestBody):
     username: str = ""
-    password: str = ""
-    confirmPassword: str = ""
+    password: str = Field(default="", repr=False)
 
 
-class LoginIn(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-    username: str = ""
-    password: str = ""
+class RegisterIn(LoginIn):
+    confirmPassword: str = Field(default="", repr=False)
 
 
-# ---- 以下模型随批次迁移逐步启用（当前批次未使用，禁止提前接线） ----
-class TaskItemIn(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    id: str = ""
-    title: str = ""
-    section: Optional[str] = None
-    days: int = 1
-    minutes: int = 0
-    unit: str = "day"
-    perDay: int = 1
-    mode: str = "none"
-    done: int = 0
-    sort: int = 0
+class SubtaskIn(RequestBody):
+    id: Optional[str] = None
+    text: str = ""
+    done: StrictBool | StrictInt = False
+
+    @field_validator("done")
+    @classmethod
+    def binary_state(cls, value: bool | int) -> bool:
+        if value not in (0, 1):
+            raise ValueError("子任务状态无效")
+        return bool(value)
 
 
-class TasksPutIn(BaseModel):
-    model_config = ConfigDict(extra="ignore")
-    tasks: List[TaskItemIn] = []
+class TaskItemIn(RequestBody):
+    id: Optional[str] = None
+    title: str
+    url: Optional[str] = None
+    days: Optional[int] = None
+    minutes: Optional[int] = None
+    unit: Optional[str] = None
+    perDay: Optional[int] = None
+    dayCount: Optional[int] = None
+    dayCountDate: Optional[str] = None
+    mode: Optional[str] = None
+    done: Optional[int] = None
+    lastDoneAt: Optional[int] = None
+    createdAt: Optional[int] = None
+    sort: Optional[int] = None
+    startDate: Optional[str] = None
+    endDate: Optional[str] = None
+    doneDates: Optional[list[str]] = None
+    repeatRule: Optional[str] = None
+    steps: Optional[list[SubtaskIn]] = None
+
+    @field_validator("title")
+    @classmethod
+    def nonempty_title(cls, value: str) -> str:
+        # 整板覆盖写入时，跳过空标题会导致该条任务被删除。
+        if not value.strip():
+            raise ValueError("任务标题不能为空")
+        return value
 
 
-class CoachIn(BaseModel):
-    """POST /api/ai/coach：image 为可选 data URL（jpeg/png/webp，解码后 ≤5MB）。"""
-    model_config = ConfigDict(extra="ignore")
-    sessionId: str = ""
-    message: str = ""
-    image: Optional[str] = None
+class TasksPutIn(RequestBody):
+    tasks: list[TaskItemIn] = Field(max_length=500)
 
 
-class DictIn(BaseModel):
-    model_config = ConfigDict(extra="allow")
-    data: Dict[str, Any] = {}
+class CoachIn(RequestBody):
+    sessionId: Optional[str] = None
+    message: Optional[str] = None
+    image: Optional[str] = Field(default=None, repr=False)
+    video: Optional[str] = Field(default=None, repr=False)
+
+
+class TodoUpdateIn(RequestBody):
+    title: Optional[str] = None
+    date: Optional[str] = None
+    time: Optional[str] = None
+    duration: StrictInt | str | StrictFloat = 0
+    repeat: str = "none"
+    priority: str = "none"
+    category: str = "yellow"
+    location: Optional[str] = None
+    subtasks: Optional[list[SubtaskIn]] = None
+    done: StrictBool | StrictInt = False
+
+
+class TodoCreateIn(TodoUpdateIn):
+    title: str

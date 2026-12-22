@@ -1,12 +1,5 @@
 # -*- coding: utf-8 -*-
-"""凌时 · FastAPI 入口（第①批：账号与会话 5 个接口）。
-
-迁移纪律：
-- 路径 / 方法 / JSON 字段 / 错误文案 / 状态码与 Flask server.py 逐字一致；
-- 业务 helper（connect / hash_password / check_password_hash / public_user / 常量）全部从 server 导入，不复制第二份；
-- 会话 cookie 复用 Flask 的签名 serializer（core/session.py），迁移期前端无感；
-- Flask server.py 继续保留运行，直到四批迁移全部验收通过。
-"""
+"""凌时 FastAPI 入口。负责路由、身份校验、请求校验及 HTTP / SSE 响应。"""
 import hashlib
 import json
 import os
@@ -22,6 +15,7 @@ from urllib.parse import urlparse
 import pymysql
 from fastapi import FastAPI, File, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel, ValidationError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import FileResponse, RedirectResponse, StreamingResponse
@@ -104,6 +98,7 @@ from .core.logic import (
 )
 
 from .core.http import fail, json_body, ok
+from .models import CoachIn, LoginIn, RegisterIn, TasksPutIn, TodoCreateIn, TodoUpdateIn
 from .core.session import clear_session, resolve, set_session
 
 @asynccontextmanager
@@ -127,13 +122,47 @@ async def _on_validation_error(request: Request, exc: RequestValidationError):
     return fail(400, "参数错误")
 
 
+class InvalidBody(ValueError):
+    """只携带可返回给客户端的中文提示。"""
+
+
+@app.exception_handler(InvalidBody)
+async def _on_invalid_body(request: Request, exc: InvalidBody):
+    return fail(400, str(exc))
+
+
+async def validated_body(request: Request, schema: type[BaseModel], message: str = "参数错误") -> dict:
+    # 在注册策略 / 身份校验之后解析，保留 403 / 401 的优先级。
+    try:
+        raw = await request.json()
+    except ValueError:
+        raise InvalidBody(message) from None
+    try:
+        data = schema.model_validate(raw)
+    except ValidationError as exc:
+        first = exc.errors(include_input=False, include_url=False)[0]
+        field = first["loc"][0] if first["loc"] else None
+        if schema is TasksPutIn and field == "tasks" and first["type"] == "too_long":
+            message = "任务数量过多"
+        if schema in (TodoCreateIn, TodoUpdateIn) and isinstance(raw, dict):
+            message = {
+                "title": "待办标题应为文本" if raw.get("title") else "待办标题不能为空",
+                "subtasks": "子任务格式不正确",
+                "done": "完成状态仅支持布尔值或 0、1",
+                "duration": "待办时长需为 0 到 1440 的整数",
+            }.get(field, message)
+        raise InvalidBody(message) from None
+    # 区分缺省与显式清空，特别是任务历史进度与待办部分更新。
+    return data.model_dump(exclude_unset=True)
+
+
 # ---------------- ① 账号与会话 ----------------
 @app.post("/api/register")
 async def api_register(request: Request):
     # B2 注册策略：invite / closed 模式拒绝公开注册
     if REGISTER_MODE in ("invite", "closed"):
         return fail(403, "本项目采用邀请制注册，请联系管理员")
-    body = await json_body(request)
+    body = await validated_body(request, RegisterIn)
     username = str(body.get("username") or "").strip()
     password = str(body.get("password") or "")
     confirm = str(body.get("confirmPassword") or "")
@@ -178,7 +207,7 @@ async def api_register(request: Request):
 
 @app.post("/api/login")
 async def api_login(request: Request):
-    body = await json_body(request)
+    body = await validated_body(request, LoginIn)
     username = str(body.get("username") or "").strip()
     password = str(body.get("password") or "")
     if not username or not password:
@@ -558,13 +587,8 @@ async def api_tasks_put(section: str, request: Request):
     if section not in SECTIONS:
         return fail(404, "分区不存在")
 
-    body = await json_body(request)
-    raw_tasks = body.get("tasks")
-    if not isinstance(raw_tasks, list):
-        return fail(400, "任务数据格式不正确")
-    if len(raw_tasks) > 500:
-        return fail(400, "任务数量过多")
-
+    body = await validated_body(request, TasksPutIn, "任务数据格式不正确")
+    raw_tasks = body["tasks"]
     cleaned = []
     seen = set()
     raw_missing = {}
@@ -695,7 +719,7 @@ async def api_todos_post(request: Request):
     uid, err = resolve(request)
     if err:
         return fail(401, err)
-    body = await json_body(request)
+    body = await validated_body(request, TodoCreateIn, "待办数据格式不正确")
     cleaned, error = clean_todo_input(body)
     if error:
         return fail(400, error)
@@ -741,7 +765,7 @@ async def api_todos_put(todo_id: int, request: Request):
     uid, err = resolve(request)
     if err:
         return fail(401, err)
-    body = await json_body(request)
+    body = await validated_body(request, TodoUpdateIn, "待办数据格式不正确")
     cleaned, error = clean_todo_input(body, partial=True)
     if error:
         return fail(400, error)
@@ -1727,7 +1751,7 @@ async def api_ai_coach(request: Request):
     uid, err = resolve(request)
     if err:
         return fail(401, err)
-    body = await json_body(request)
+    body = await validated_body(request, CoachIn)
     message = str(body.get("message") or "").strip()[:4000]
     image = str(body.get("image") or "").strip()
     image_present = bool(image)
