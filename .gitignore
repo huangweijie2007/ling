@@ -9,6 +9,7 @@ venv/
 __pycache__/
 *.pyc
 *.pyo
+node_modules/
 
 # 运行时产物（用户上传 / 本地数据）
 uploads/
