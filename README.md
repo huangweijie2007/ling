@@ -3,7 +3,7 @@
 学习 / 锻炼 / 阅读打卡站，带日历、坚持天数与 AI 教练（支持图片 / 视频识别与语音朗读）。
 后端为 FastAPI，业务逻辑集中在 `fastapi_app/core/logic.py`，前端为原生 HTML/CSS/JS（无构建步骤）。
 
-当前版本：**v2.0.0**（入口 `fastapi_app/main.py`，Flask 版本已移除）
+当前版本：**v2.1.0**（入口 `fastapi_app/main.py`，Flask 版本已移除）
 
 ## 功能
 
@@ -208,4 +208,4 @@ Linux 生产部署（systemd + Nginx + cron + 备份 + 安全处置）见 [deplo
 - `master`：发布分支
 - `feature/tts`：语音朗读
 - `feature/fastapi`：FastAPI 迁移（已合入 `master`）
-- 标签：`v2.0.0` = FastAPI 版本
+- 标签：`v2.0.0` = FastAPI 版本；`v2.1.0` = 待办板块 + 常驻打卡日历
