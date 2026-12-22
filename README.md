@@ -1,23 +1,23 @@
 # 凌时
 
-学习 / 锻炼 / 阅读打卡站，带日历、坚持天数与 AI 教练（支持图片 / 视频识别与语音朗读）。
+凌时帮助学生把课程表、学习计划和语音想法转成可执行的任务。用户可在学习、锻炼、阅读板块查看打卡记录，也可以管理待办与坚持目标。
 后端为 FastAPI，业务逻辑集中在 `fastapi_app/core/logic.py`，前端为原生 HTML/CSS/JS（无构建步骤）。
 
-当前版本：**v2.1.0**（入口 `fastapi_app/main.py`，Flask 版本已移除）
+最近发布标签为 **v2.1.0**。当前分支已移除独立日历，新增核心请求校验与 AI 建任务回执检查。
 
 ## 功能
 
 - **学习 / 锻炼 / 阅读三个板块**：任务增删改、逐日打卡、每日配额、重复规则（每天 / 每周指定日 / 间隔 N 天）、步骤清单
-- **日历**：按月查看打卡分布，按板块筛选（学习 / 锻炼 / 全部）
+- **账号统计**支持按月查看学习、锻炼和综合打卡记录。历史导航中的独立日历会被过滤，旧查询链接会打开首个可见板块。
 - **常驻打卡日历**：学习 / 锻炼 / 阅读右侧常驻面板，可拖动或滚轮翻月，显示每日未完成数与「累计 / 连续」天数
 - **待办**：圆形分类色勾选、子待办、重复推进（每天 / 每周 / 每月）、优先级、地点、搜索与「进行中 / 今天 / 已完成」筛选、拖拽排序
 - **坚持天数与连续性统计**：学习天数、连续天数、锻炼天数、旅程天数
 - **账号与个性化**：注册 / 登录 / 头像上传、深浅色主题、背景切换、导航顺序自定义
-- **AI 教练**（`POST /api/ai/coach`，SSE 流式）：模型 ↔ 工具循环（最多 5 轮），可代你新建 / 完成 / 修改 / 删除任务、切换主题与背景、跳转页面
+- **AI 教练**通过 `POST /api/ai/coach` 流式对话，最多调用 5 轮工具，可查询任务、新建任务、修改计划字段、复盘统计和检索本地知识库。完成打卡与删除任务由用户在任务界面操作。
 - **图片识别**：教练对话可附图（jpeg / png / webp，解码后 ≤ 5MB），历史只存 `[图片]` 占位，图片不入库
 - **视频识别**：教练对话可附视频（mp4 / webm / ogg / mov，本地 ≤ 10MB 或公网 URL），复用视觉模型仅解析画面（无音轨），历史只存 `[视频]` 占位，视频不入库
 - **多会话与长期记忆**：会话列表 / 归档 / 重开、单会话 200 条截断、L2 档案 + L3 摘要 + L4 周月画像
-- **本地知识库（K2）**：`knowledge/` 下 Markdown 离线分块 + 向量入库（`kb_chunks`），教练遇到资料性问题自动调用 `search_knowledge` 检索，回复末尾标注来源文件名；库为空时如实说明未找到
+- **本地知识库（K2）**：`knowledge/` 下 Markdown 离线分块 + 向量入库（`kb_chunks`），系统提示要求教练遇到资料性问题时调用 `search_knowledge` 检索，回复末尾标注来源文件名；库为空时如实说明未找到
 - **语音朗读（TTS）**：助手回复完成后用浏览器 Web Speech Synthesis 朗读（`zh-CN`，默认开启，开关存 `localStorage`）
 - **语音输入**：点麦克风录音（最长 60 秒）→ 上传 `POST /api/asr` → 服务端 `qwen3-asr-flash` 转文字填入输入框；服务端不可用时回退浏览器识别
 - **修改密码**：账号页填旧密码 + 新密码（8–64 位、不能全数字）即可更新
@@ -27,7 +27,7 @@
 | 层 | 选型 |
 |---|---|
 | Web 框架 | FastAPI + uvicorn（44 条路由：41 API + 1 头像文件 + 2 静态） |
-| 数据校验 | Pydantic v2 |
+| 数据校验 | Pydantic v2 校验注册、登录、任务批量保存、待办创建与更新、教练对话。业务层继续检查日期、白名单和媒体内容 |
 | 数据库 | MySQL 8（PyMySQL 直连，启动时 `init_database()` 幂等建表补列） |
 | 会话 | itsdangerous 签名 Cookie（`ridebook.sid`，7 天，与旧 Flask 版本逐字节兼容） |
 | 密钥存储 | AES-256-GCM（`KEY_ENCRYPTION_KEY`），兼容存量 `enc:v1:` 密文 |
@@ -42,8 +42,10 @@
 ling/
 ├─ fastapi_app/
 │  ├─ main.py              # 应用入口：44 条路由 + 静态资源
+│  ├─ models.py            # 六个写入或对话接口的请求模型
 │  └─ core/
-│     ├─ logic.py          # 业务实现唯一来源（60 个业务函数 + 全部常量）
+│     ├─ logic.py          # 任务、统计、工具编排与数据表定义
+│     ├─ kb.py             # 知识库切分、嵌入和检索
 │     ├─ http.py           # 统一 JSON 响应（与旧版逐字节一致）
 │     └─ session.py        # 会话 Cookie 签发 / 校验
 ├─ index.html              # 单页应用外壳
@@ -169,9 +171,9 @@ uvicorn fastapi_app.main:app --host 127.0.0.1 --port 5500 --workers 2 --timeout-
 
 启动时 `init_database()` 幂等完成下列动作，不需要手工迁移：
 
-- 建表：`users`、`tasks`、`daily_progress`、`quit_habits`、`user_settings`、`ai_sessions`、`ai_messages`、`ai_memories`、`ai_plans`、`api_keys`、`kb_chunks`
+- 建表：`users`、`tasks`、`daily_progress`、`quit_habits`、`quit_failures`、`todos`、`user_settings`、`ai_sessions`、`ai_messages`、`ai_memories`、`ai_plans`、`api_keys`、`kb_chunks`
 - 补列：`tasks` 的 `url` / `last_done_at` / `start_date` / `end_date` / `done_dates`、`ai_sessions` 的 `title` 等
-- 全表 `user_id` 归属 + `fk_*_user` 外键级联
+- 账号数据通过 `user_id` 关联用户。系统凭据可不绑定用户，知识库用 `scope` 区分可见范围。
 
 ## 运维脚本
 
@@ -194,6 +196,19 @@ NEW_KEY_ENCRYPTION_KEY=<新主密钥> python rotate_master_key.py
 ```
 
 Linux 生产部署（systemd + Nginx + cron + 备份 + 安全处置）见 [deploy/deploy_checklist.md](deploy/deploy_checklist.md)，需要提前准备的配置项见 [deploy/deploy-input-checklist.md](deploy/deploy-input-checklist.md)。
+
+## 运行检查
+
+在项目根目录激活虚拟环境，然后执行以下命令。单元测试无需启动数据库或调用在线模型。
+
+```sh
+python -m unittest discover -s tests -v
+node --check app.js
+```
+
+新环境首次启动应使用上面的常规启动命令，让 FastAPI 运行数据库初始化。准备测试账号，确认学习页能打开。未登录请求 `/api/me` 应返回 401。测试智能体前需要配置相应模型和知识库，测试结果见[验收记录](docs/SDD/03-任务清单.md#final-acceptance)。
+
+当前主导航有学习、锻炼、阅读、待办、坚持和 AI 助手，另有账号与设置。旧路径 `/calendar` 返回 404，`/?section=calendar` 由前端回退。模型回复中的建任务结果应与工具回执、任务列表一致。
 
 ## 文档
 
