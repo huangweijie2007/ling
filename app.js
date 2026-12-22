@@ -9,12 +9,11 @@
     exercise: { label: "锻炼", hue: 24,  unit: "天", tasks: true },
     reading:  { label: "阅读", hue: 155, unit: "页", tasks: true },
     todo:     { label: "待办", hue: 8, unit: "项", tasks: false },
-    calendar: { label: "日历", hue: 205, unit: "项", tasks: false },
     quit:     { label: "坚持", hue: 268, unit: "个", tasks: false },
     assistant:{ label: "AI 助手", hue: 190, unit: "条", tasks: false }
   };
   var ORDER = ["study", "exercise", "reading"];
-  var NAV_SECTIONS = ["study", "exercise", "reading", "todo", "calendar", "quit", "assistant"];
+  var NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "assistant"];
   var navOrder = NAV_SECTIONS.slice();
   var navHidden = [];
   var settingsLoaded = false;
@@ -198,7 +197,6 @@
   function setTasks(section, arr) {
     tasksCache[section] = arr.slice();
     scheduleSync(section);
-    if (current === "calendar") renderCalendar();
   }
 
   /* 拖动重排：按新顺序重写各任务的 sort 值 */
@@ -779,9 +777,8 @@
     btn.setAttribute("title", on ? "显示全部任务" : "只看今天的任务");
   }
 
-  /* ---------- 日历：按月查看每天要做的事 ---------- */
+  /* ---------- 打卡日期与任务归集 ---------- */
   var CAL_ORDER = ["study", "exercise", "reading"];
-  var calState = { year: 0, month: 0, selected: "", busy: false, guard: 0 };
 
   function calPad(n) { return n < 10 ? "0" + n : String(n); }
   function calKey(d) {
@@ -894,242 +891,6 @@
     for (var d = 1; d <= days; d++) cells.push(new Date(y, m, d));
     while (cells.length % 7 !== 0) cells.push(null);
     return cells;
-  }
-  function renderCalGrid(cal) {
-    var grid = document.getElementById("calGrid");
-    if (!grid) return;
-    var cells = calMonthCells(calState.year, calState.month);
-    var todayKey = calKey(new Date());
-    var frag = document.createDocumentFragment();
-    cells.forEach(function (d) {
-      if (!d) {
-        frag.appendChild(el("div", "cal-cell is-empty"));
-        return;
-      }
-      var k = calKey(d);
-      var list = cal.days[k] || [];
-      var pending = 0;
-      list.forEach(function (x) { if (!x.done) pending++; });
-      var doneAll = !!cal.allDone[k];
-      var cell = document.createElement("button");
-      cell.type = "button";
-      cell.className = "cal-cell" +
-        (pending ? " has-count" : "") +
-        (doneAll ? " is-all-done" : "") +
-        (k < todayKey ? " is-past" : "") +
-        (k === todayKey ? " is-today" : "") +
-        (k === calState.selected ? " is-selected" : "");
-      cell.dataset.date = k;
-      cell.setAttribute("aria-label",
-        (d.getMonth() + 1) + "月" + d.getDate() + "日，" + (doneAll ? "任务已全部完成" : (pending ? pending + " 项待完成" : "没有安排")));
-      var badge = el("span", "cal-badge", pending > 99 ? "99+" : String(pending));
-      /* 今天及以后的数量角标按数量着色；今天之前统一灰色 */
-      badge.dataset.n = String(Math.min(pending, 8));
-
-
-      var num = el("span", "cal-num", String(d.getDate()));
-      if (doneAll) {
-        // 当天任务全部完成：空心圆圈 + 对勾
-        var ring = el("span", "cal-done");
-        ring.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-        cell.appendChild(ring);
-      } else {
-        cell.appendChild(badge);
-      }
-      cell.appendChild(num);
-      frag.appendChild(cell);
-    });
-    grid.innerHTML = "";
-    grid.appendChild(frag);
-  }
-  function renderCalDay(cal) {
-    var titleEl = document.getElementById("calDayTitle");
-    var countEl = document.getElementById("calDayCount");
-    var box = document.getElementById("calDayList");
-    if (!box) return;
-    var p = calState.selected.split("-");
-    var mo = parseInt(p[1], 10), da = parseInt(p[2], 10);
-    var dt = new Date(parseInt(p[0], 10), mo - 1, da);
-    var todayKey = calKey(new Date());
-    var list = (cal.days[calState.selected] || []).slice()
-      .sort(function (a, b) {
-        if (a.done !== b.done) return a.done ? 1 : -1;
-        return CAL_ORDER.indexOf(a.section) - CAL_ORDER.indexOf(b.section);
-      });
-    if (titleEl) {
-      titleEl.textContent = (calState.selected === todayKey ? "今天 · " : "") +
-        mo + "月" + da + "日 周" + "日一二三四五六".charAt(dt.getDay());
-    }
-    if (countEl) countEl.textContent = list.length + " 项";
-    box.innerHTML = "";
-    if (!list.length) {
-      box.appendChild(el("div", "cal-empty",
-        cal.allDone[calState.selected] ? "这一天的任务都完成了" : "这一天没有安排"));
-      return;
-    }
-    list.forEach(function (item) {
-      var row = document.createElement("button");
-      row.type = "button";
-      row.className = "cal-task" + (item.done ? " is-done" : "");
-      row.dataset.goto = item.section;
-      var dot = el("span", "cal-dot");
-      dot.style.background = "var(--" + item.section + ")";
-      row.appendChild(dot);
-      row.appendChild(el("span", "cal-task-name", item.t.title));
-      row.appendChild(el("span", "cal-task-meta",
-        SECTIONS[item.section].label + " · " + item.t.done + "/" + item.t.days + " " + taskUnit(item.t, item.section)));
-      if (item.done) {
-        var state = el("span", "cal-task-state");
-        state.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
-        row.appendChild(state);
-      }
-      box.appendChild(row);
-    });
-  }
-  function renderCalendar() {
-    if (!document.getElementById("calGrid")) return;
-    var now = new Date();
-    if (!calState.year) { calState.year = now.getFullYear(); calState.month = now.getMonth(); }
-    if (!calState.selected) calState.selected = calKey(now);
-    var cal = calCollect();
-    var yearEl = document.getElementById("calYear");
-    var monthEl = document.getElementById("calMonth");
-    if (yearEl) yearEl.textContent = String(calState.year);
-    if (monthEl) monthEl.textContent = calPad(calState.month + 1);
-    renderCalGrid(cal);
-    renderCalDay(cal);
-  }
-  function calApplyMonth(delta) {
-    var m = calState.month + delta;
-    var y = calState.year;
-    if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }
-    calState.year = y;
-    calState.month = m;
-    // 选中日期若已不在当前月，落到当月第一天
-    var sel = calState.selected.split("-");
-    if (parseInt(sel[0], 10) !== y || parseInt(sel[1], 10) !== m + 1) {
-      calState.selected = calKey(new Date(y, m, 1));
-    }
-    renderCalendar();
-  }
-  /* 翻月：旧月滑出 → 换月 → 新月从反方向滑入 */
-  function calShiftMonth(delta, dy) {
-    if (calState.busy) return;
-    var grid = document.getElementById("calGrid");
-    if (!grid) { calApplyMonth(delta); return; }
-    var h = grid.offsetHeight || 300;
-    var out = dy < 0 ? -h : h;
-    var back = dy < 0 ? h : -h;
-    calState.busy = true;
-    calState.guard = Date.now() + 420;
-    grid.style.transition = "transform 190ms cubic-bezier(0.4, 0, 0.6, 1), opacity 190ms ease";
-    grid.style.transform = "translateY(" + out + "px)";
-    grid.style.opacity = "0";
-    setTimeout(function () {
-      calApplyMonth(delta);
-      grid.style.transition = "none";
-      grid.style.transform = "translateY(" + back + "px)";
-      grid.getBoundingClientRect();
-      requestAnimationFrame(function () {
-        grid.style.transition = "transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 300ms ease";
-        grid.style.transform = "translateY(0)";
-        grid.style.opacity = "1";
-        setTimeout(function () {
-          grid.style.transition = "";
-          grid.style.transform = "";
-          grid.style.opacity = "";
-          calState.busy = false;
-        }, 320);
-      });
-    }, 190);
-  }
-  function bindCalendar() {
-    var stage = document.getElementById("calStage");
-    if (!stage) return;
-    var drag = null;
-
-    stage.addEventListener("pointerdown", function (e) {
-      if (e.button !== undefined && e.button !== 0) return;
-      if (calState.busy) return;
-      drag = { y: e.clientY, x: e.clientX, dy: 0, active: false, id: e.pointerId };
-    });
-    stage.addEventListener("pointermove", function (e) {
-      if (!drag) return;
-      if (!drag.active && e.buttons === 0) { drag = null; return; } // 指针已在区域外抬起
-      var dy = e.clientY - drag.y;
-      var dx = e.clientX - drag.x;
-      if (!drag.active) {
-        if (Math.abs(dy) < 8) return;
-        if (Math.abs(dx) > Math.abs(dy)) { drag = null; return; }
-        drag.active = true;
-        calState.guard = Date.now() + 320;
-        // 确认是滑动后再捕获指针，避免影响日期格的点击
-        try { stage.setPointerCapture(drag.id); } catch (err) {}
-      }
-      e.preventDefault();
-      drag.dy = dy;
-      var grid = document.getElementById("calGrid");
-      if (grid) {
-        grid.style.transition = "none";
-        grid.style.transform = "translateY(" + (dy * 0.82) + "px)";
-        grid.style.opacity = String(1 - Math.min(Math.abs(dy) / 420, 0.4));
-      }
-    });
-    function finish() {
-      if (!drag) return;
-      var d = drag;
-      drag = null;
-      if (!d.active) return;
-      var grid = document.getElementById("calGrid");
-      if (Math.abs(d.dy) > 52) {
-        calShiftMonth(d.dy < 0 ? 1 : -1, d.dy);
-      } else if (grid) {
-        grid.style.transition = "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease";
-        grid.style.transform = "translateY(0)";
-        grid.style.opacity = "1";
-        setTimeout(function () {
-          grid.style.transition = "";
-          grid.style.transform = "";
-          grid.style.opacity = "";
-        }, 280);
-      }
-    }
-    stage.addEventListener("pointerup", finish);
-    stage.addEventListener("pointercancel", finish);
-
-    /* 鼠标滚轮 / 触控板：上下滚动翻月 */
-    var wheelAt = 0;
-    stage.addEventListener("wheel", function (e) {
-      if (Math.abs(e.deltaY) < 4) return;
-      e.preventDefault();
-      var now = Date.now();
-      if (calState.busy || now - wheelAt < 520) return;
-      wheelAt = now;
-      calState.guard = now + 260;
-      var next = e.deltaY > 0;
-      calShiftMonth(next ? 1 : -1, next ? -1 : 1);
-    }, { passive: false });
-
-    document.addEventListener("click", function (e) {
-      if (!e.target.closest) return;
-      if (Date.now() < calState.guard) return; // 滑动刚结束，忽略误触
-      var cell = e.target.closest(".cal-cell[data-date]");
-      if (cell) {
-        calState.selected = cell.getAttribute("data-date");
-        renderCalendar();
-        return;
-      }
-      if (e.target.closest("#calTodayBtn")) {
-        var now = new Date();
-        calState.year = now.getFullYear();
-        calState.month = now.getMonth();
-        calState.selected = calKey(now);
-        renderCalendar();
-        return;
-      }
-      var go = e.target.closest(".cal-task[data-goto]");
-      if (go) switchSection(go.getAttribute("data-goto"));
-    });
   }
 
   /* ---------- 计时器（学习任务，弹窗） ---------- */
@@ -2129,17 +1890,14 @@
     modalMode = "countup";
     modalUnit = "day";
     setModalMode("countup");
-    // 在日历或非任务板块里新建时，默认归到学习，可手动切换
+    // 在非任务板块里新建时，默认归到学习，可手动切换
     addTargetSection = (SECTIONS[current] && SECTIONS[current].tasks) ? current : "study";
     setSectPickVisible(true);
     syncSectPick();
     var newPerDayInput = modal.querySelector('input[name="perDay"]');
     if (newPerDayInput) newPerDayInput.value = "1";
     setModalFieldsFor(addTargetSection);
-    // 在日历中新建时，开始日期定位到当前选中的那天；默认开始与结束都是当天
-    var startDay = (current === "calendar" && isoDayParse(calState.selected))
-      ? calState.selected
-      : isoDay(new Date());
+    var startDay = isoDay(new Date());
     setDateFields(startDay, startDay);
     setDatePanel(false);
     var kicker = document.getElementById("modalKicker");
@@ -2553,7 +2311,6 @@
 
   function settleSection(name, isSection) {
     if (isSection && SECTIONS[name].tasks) renderSection(name);
-    if (name === "calendar") renderCalendar();
     if (name === "quit") loadQuit();
     if (name === "todo") renderTodos();
     if (name === "assistant") loadAssistant();
@@ -3405,18 +3162,11 @@
     return out;
   }
 
-  /* 保证所有板块都有归属：缺失项默认归入可见；日历首次加入时排在阅读之后 */
+  /* 保证所有板块都有归属：缺失项默认归入可见 */
   function ensureNavComplete() {
     NAV_SECTIONS.forEach(function (name) {
       if (navOrder.indexOf(name) < 0 && navHidden.indexOf(name) < 0) {
-        var ri = navOrder.indexOf("reading");
-        if (name === "calendar" && ri >= 0) navOrder.splice(ri + 1, 0, name);
-        else if (name === "quit") {
-          var ci = navOrder.indexOf("calendar");
-          if (ci >= 0) navOrder.splice(ci + 1, 0, name);
-          else navOrder.push(name);
-        }
-        else navOrder.push(name);
+        navOrder.push(name);
       }
     });
   }
@@ -4787,7 +4537,6 @@
     });
     bg.setTarget(SECTIONS[name].hue);
     if (SECTIONS[name].tasks) renderSection(name);
-    if (name === "calendar") renderCalendar();
     if (name === "quit") loadQuit();
     if (name === "todo") renderTodos();
     if (name === "assistant") loadAssistant();
@@ -5608,11 +5357,7 @@
   function refreshAssistantViews() {
     return loadTasks().then(function () {
       updateNavCounts();
-      // 仅任务板块重渲染列表：日历/坚持/助手没有任务缓存，
-      // renderStats 会在守卫前调 getTasks(section) 导致 tasksCache[section] 为 undefined
-      if (current === "calendar") {
-        renderCalendar();
-      } else if (ORDER.indexOf(current) >= 0) {
+      if (ORDER.indexOf(current) >= 0) {
         renderSection(current);
       }
       if (current === "account") loadAccountStats();
@@ -7110,7 +6855,6 @@
     bindStatFilters();
     bindEyeToggles();
     initTaskSorting();
-    bindCalendar();
     initBackgrounds();
     initThemeToggle();
     bindConfirm();

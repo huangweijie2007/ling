@@ -74,7 +74,7 @@ ASSISTANT_SYSTEM_PROMPT = (
     '{"type":"complete_task","title":"用于查找的任务名","section":"可选"}；'
     '{"type":"set_theme","theme":"dark|light"}；'
     '{"type":"set_background","bg":"gym|street|desk|ridge|light-gym|light-street|light-desk|light-ridge"}；'
-    '{"type":"navigate","target":"study|exercise|reading|calendar|assistant|account|settings"}；'
+    '{"type":"navigate","target":"study|exercise|reading|assistant|account|settings"}；'
     '{"type":"open_checkins","kind":"all|study|exercise"}。'
     "规则：actions 最多 8 个；只是咨询、闲聊或问统计时 actions 为空数组；"
     "改任务、完成任务、删除任务前，必须从系统给出的任务列表里找最匹配的一项，不要编造标题；"
@@ -85,7 +85,7 @@ ASSISTANT_SYSTEM_PROMPT = (
 
 SECTIONS = {"study", "exercise", "reading"}
 MODES = {"countup", "countdown", "none"}
-NAV_SECTIONS = ["study", "exercise", "reading", "todo", "calendar", "quit", "assistant"]
+NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "assistant"]
 THEMES = {"dark", "light"}
 DARK_BGS = {"dark-swallower", "dark-deep-sea", "dark-nebula", "dark-darth-vader", "custom"}
 LIGHT_BGS = {"light-sky", "light-snow-forest", "light-saber", "light-mountain-evening", "custom"}
@@ -466,8 +466,8 @@ def hash_password(password):
 
 
 # ---------- 功能入口 ----------
-# 用 /study、/calendar 这样的路径直接打开对应功能（配合前端 ?section= 参数）
-FEATURE_SECTIONS = ("study", "exercise", "reading", "todo", "calendar", "assistant")
+# 用 /study、/reading 这样的路径直接打开对应功能（配合前端 ?section= 参数）
+FEATURE_SECTIONS = ("study", "exercise", "reading", "todo", "assistant")
 
 
 
