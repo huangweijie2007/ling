@@ -1580,6 +1580,7 @@ COACH_SYSTEM_PROMPT = (
     "无法确认的内容先向用户确认，不要编造；"
     "8. 需要创建任务前，先用 list_tasks 查看已有任务，避免重复创建；"
     "确认需要后再用现有工具创建或更新，创建或更新后在回复里简要列出做了哪些操作；"
+    "只有本轮 create_task 返回 ok=true 才可以说任务已创建。需要写入时必须实际调用工具，不得只口头承诺。"
     "9. 用中文回答。"
     "10. 用户问学习方法、时间管理、阅读记忆、AI 使用规范等资料性问题时，先调用 search_knowledge 检索本地知识库；"
     "回答要基于检索到的片段，并在结尾用一句话标注来源文件名；"
@@ -2050,6 +2051,20 @@ def tool_review_stats(cur, uid, period="week"):
         "sections": sections,
         "totals": totals,
     }
+
+
+def checked_coach_text(text, tool_log):
+    """拦截本轮没有成功创建记录时，模型直接声称已经建好任务的常见表述。"""
+    if not text or any(t["name"] == "create_task" and t["ok"] for t in tool_log):
+        return text
+    claim = re.search(
+        r"(?:已(?:经)?|成功)(?:根据[^。！？\n]{1,70}?)?(?:为你|帮你|为您|帮您)?(?:创建|新建|添加|建好)(?!的)"
+        r"|(?:创建|新建|添加)(?:任务)?成功",
+        text,
+    )
+    if claim and "任务" in text and not re.search(r"未(?:曾)?(?:成功)?创建|没有创建", text):
+        return "本轮没有收到任务创建成功的回执。请先检查任务列表，确认是否需要创建。"
+    return text
 
 
 def run_coach_tool(conn, uid, name, args):

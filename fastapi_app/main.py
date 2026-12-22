@@ -30,6 +30,7 @@ from .core.logic import (
     BLOCKED_PREFIX,
     COACH_SYSTEM_PROMPT,
     COACH_TOOLS,
+    checked_coach_text,
     DARK_BGS,
     DEFAULT_DARK_BG,
     DEFAULT_LIGHT_BG,
@@ -1885,7 +1886,10 @@ async def api_ai_coach(request: Request):
             while rounds < MAX_TOOL_ROUNDS:
                 rounds += 1
                 stream = ai_chat_stream(messages, cfg, tools=COACH_TOOLS)
-                text = stream["content"]
+                text = checked_coach_text(stream["content"], tool_log)
+                if text != stream["content"] and stream["tool_calls"]:
+                    # 写操作尚未执行，暂不播报完成状态。
+                    text = ""
                 if text:
                     final_text += text
                     yield coach_sse("delta", {"text": text})
@@ -1932,9 +1936,10 @@ async def api_ai_coach(request: Request):
                     "content": "工具调用已达上限，不要再调用工具，直接根据已有结果总结回答。",
                 })
                 stream = ai_chat_stream(messages, cfg)
-                if stream["content"]:
-                    final_text += stream["content"]
-                    yield coach_sse("delta", {"text": stream["content"]})
+                text = checked_coach_text(stream["content"], tool_log)
+                if text:
+                    final_text += text
+                    yield coach_sse("delta", {"text": text})
                     emitted_any = True
             now_ms2 = int(time.time() * 1000)
             with conn.cursor() as cur:
