@@ -1821,14 +1821,15 @@ def tool_create_task(conn, uid, args):
                 start_date, end_date,
             ),
         )
-        conn.commit()
         cur.execute(
             "SELECT {} FROM tasks WHERE id = %s AND user_id = %s".format(TASK_TOOL_COLUMNS),
             (task_id, uid),
         )
         row = cur.fetchone()
     if not row:
+        conn.rollback()
         return {"ok": False, "error": "创建后回读失败"}
+    conn.commit()
     return {"ok": True, "task": task_json(row)}
 
 
@@ -1943,14 +1944,15 @@ def tool_update_task(conn, uid, args):
             "UPDATE tasks SET {} WHERE id = %s AND user_id = %s".format(", ".join(sets)),
             tuple(values + [row["id"], uid]),
         )
-        conn.commit()
         cur.execute(
             "SELECT {} FROM tasks WHERE id = %s AND user_id = %s".format(TASK_TOOL_COLUMNS),
             (row["id"], uid),
         )
         new_row = cur.fetchone()
     if not new_row:
+        conn.rollback()
         return {"ok": False, "error": "修改后回读失败"}
+    conn.commit()
     return {"ok": True, "task": task_json(new_row), "updated": changed}
 
 
