@@ -132,6 +132,13 @@ async def _on_invalid_body(request: Request, exc: InvalidBody):
     return fail(400, str(exc))
 
 
+@app.exception_handler(Exception)
+async def _on_unexpected_error(request: Request, exc: Exception):
+    """Keep uncaught API/storage failures on the documented JSON error contract."""
+    _LOG.error("[api:unhandled] %s %s: %s", request.method, request.url.path, type(exc).__name__)
+    return fail(500, "请求失败，请稍后再试")
+
+
 async def validated_body(request: Request, schema: type[BaseModel], message: str = "参数错误") -> dict:
     # 在注册策略 / 身份校验之后解析，保留 403 / 401 的优先级。
     try:
