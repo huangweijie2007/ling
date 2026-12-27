@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="style.css?v=20261221s" />
+  <link rel="stylesheet" href="style.css?v=20261222a" />
 </head>
 <body data-section="study">
   <div class="atmosphere" aria-hidden="true">
@@ -521,6 +521,7 @@
             </div>
             <p class="auth-error" id="avatarError" role="alert" hidden></p>
 
+            <div class="inline-status" id="accountStatsStatus" role="status" aria-live="polite" hidden></div>
             <div class="stats account-stats">
               <button class="stat stat-action" type="button" data-checkin="study" aria-haspopup="dialog" aria-label="查看学习打卡日历">
                 <span class="stat-label">累计学习</span>
@@ -1048,6 +1049,7 @@
         <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
       </div>
       <div class="checkin-grid" id="checkinGrid"></div>
+      <div class="checkin-status" id="checkinStatus" role="status" aria-live="polite" hidden></div>
       <p class="checkin-hint" id="checkinHint">当天有学习、锻炼或阅读记录会显示 ✓</p>
     </section>
   </div>
@@ -1154,7 +1156,14 @@
     </div>
   </div>
 
-  <script src="auth.js?v=20261212"></script>
-  <script src="app.js?v=20261221s"></script>
+  <div class="app-notice" id="appNotice" role="status" aria-live="polite" hidden>
+    <span class="app-notice-dot" aria-hidden="true"></span>
+    <span class="app-notice-text" id="appNoticeText"></span>
+    <button class="app-notice-retry" id="appNoticeRetry" type="button" hidden>重试</button>
+    <button class="app-notice-close" id="appNoticeClose" type="button" aria-label="关闭提示">×</button>
+  </div>
+
+  <script src="auth.js?v=20261222a"></script>
+  <script src="app.js?v=20261222a"></script>
 </body>
 </html>

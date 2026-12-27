@@ -13,6 +13,38 @@
 
   var authScreen, authForm, authTitle, authSub, authTabs, authSubmit, authError, authSwitch, authSwitchText;
   var confirmField, avatarInput, avatarError, avatarPickBtn, logoutBtn;
+  var NETWORK_ERROR_TEXT = "网络异常，请检查网络后重试";
+
+  function errorDetailText(value) {
+    if (!value) return "";
+    if (typeof value === "string") return value;
+    if (Array.isArray(value) && value.length) {
+      var first = value[0];
+      if (typeof first === "string") return first;
+      if (first && (first.msg || first.message)) return String(first.msg || first.message);
+    }
+    if (value && (value.msg || value.message)) return String(value.msg || value.message);
+    return "";
+  }
+
+  function isNetworkError(err) {
+    if (!err || err.status) return false;
+    var name = String(err.name || "");
+    var msg = String(err.message || "");
+    if (name === "TypeError" || name === "NetworkError") return true;
+    if (/failed to fetch|networkerror|load failed|fetch failed|network request failed|network connection was lost|internet disconnected|offline/i.test(msg)) return true;
+    return typeof navigator !== "undefined" && navigator.onLine === false;
+  }
+
+  function describeAuthError(err, fallback) {
+    if (!err) return fallback || "操作失败，请稍后重试";
+    if (isNetworkError(err)) return NETWORK_ERROR_TEXT;
+    var detail = errorDetailText(err.detail || err.error || (err.message !== "请求失败" ? err.message : ""));
+    if (err.status === 401) return detail || "请先登录";
+    if (detail) return detail;
+    if (err.status) return "操作失败（" + err.status + "）";
+    return fallback || "操作失败，请稍后重试";
+  }
 
   function api(url, options) {
     var opts = options || {};
@@ -20,8 +52,10 @@
     return fetch(url, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) {
-          var err = new Error(data.error || (res.status === 401 ? "请先登录" : "请求失败"));
+          var detail = errorDetailText(data && (data.detail || data.error));
+          var err = new Error(detail || (res.status === 401 ? "请先登录" : "操作失败（" + res.status + "）"));
           err.status = res.status;
+          if (detail) err.detail = detail;
           throw err;
         }
         return data;
@@ -133,7 +167,7 @@
         enterApp(data.user);
       })
       .catch(function (err) {
-        showError(authError, err.message);
+        showError(authError, describeAuthError(err, "登录失败，请稍后再试"));
       })
       .then(function () {
         busy = false;
@@ -221,7 +255,7 @@
           renderUser(user);
         })
         .catch(function (err) {
-          showError(avatarError, err.message);
+          showError(avatarError, describeAuthError(err, "头像上传失败，请稍后再试"));
         })
         .then(function () {
           avatarPickBtn.disabled = false;
@@ -278,6 +312,10 @@
       .then(function (data) { enterApp(data.user); })
       .catch(function (err) {
         if (err.status === 401) showAuth();
+        else if (isNetworkError(err)) {
+          showAuth();
+          showError(authError, NETWORK_ERROR_TEXT);
+        }
         else enterApp(null);
       });
   }

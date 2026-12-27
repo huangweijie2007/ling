@@ -32,6 +32,12 @@
     readingToday: 0,
     journeyDay: 1
   };
+  // 各数据区的加载状态：区分「加载中 / 加载失败 / 确实为空」，避免失败时伪装成空数据
+  var tasksLoadState = { status: "idle", error: null };
+  var todosLoadState = { status: "idle", error: null };
+  var quitLoadState = { status: "idle", error: null };
+  var accountStatsState = { status: "idle", error: null };
+  var settingsLoadState = { status: "idle", error: null };
 
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $all = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
@@ -182,12 +188,218 @@
     return fetch(url, opts).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (data) {
         if (!res.ok) {
-          var err = new Error(data.error || (res.status === 401 ? "请先登录" : "请求失败"));
+          var detail = errorDetailText(data && (data.detail || data.error));
+          var err = new Error(detail || (res.status === 401 ? "请先登录" : "操作失败（" + res.status + "）"));
           err.status = res.status;
+          if (detail) err.detail = detail;
           throw err;
         }
         return data;
       });
+    });
+  }
+
+  /* ---------- 失败文案与用户可见提示 ---------- */
+  var NETWORK_ERROR_TEXT = "网络异常，请检查网络后重试";
+  var APP_NOTICE_MS = 4500;
+
+  function errorDetailText(value) {
+    if (!value) return "";
+    if (typeof value === "string") return value;
+    if (Array.isArray(value) && value.length) {
+      var first = value[0];
+      if (typeof first === "string") return first;
+      if (first && (first.msg || first.message)) return String(first.msg || first.message);
+    }
+    if (value && (value.msg || value.message)) return String(value.msg || value.message);
+    return "";
+  }
+
+  function isNetworkFailure(err) {
+    if (!err || err.status) return false;
+    var name = String(err.name || "");
+    var msg = String(err.message || "");
+    if (name === "TypeError" || name === "NetworkError") return true;
+    if (/failed to fetch|networkerror|load failed|fetch failed|network request failed|network connection was lost|internet disconnected|offline/i.test(msg)) return true;
+    return typeof navigator !== "undefined" && navigator.onLine === false;
+  }
+
+  function describeFailure(err, fallback) {
+    if (!err) return fallback || "操作失败，请稍后重试";
+    if (isNetworkFailure(err)) return NETWORK_ERROR_TEXT;
+    var detail = errorDetailText(err.detail || err.error || (err.message !== "请求失败" ? err.message : ""));
+    if (err.status === 401) return detail || "请先登录";
+    if (detail) return detail;
+    if (err.status) return "操作失败（" + err.status + "）";
+    return fallback || "操作失败，请稍后重试";
+  }
+
+  /* 失败的加载项统一登记，网络恢复时自动重试 */
+  var failedReloaders = {};
+  function markLoadFailed(key, retry) {
+    if (key && typeof retry === "function") failedReloaders[key] = retry;
+  }
+  function markLoadOk(key) {
+    delete failedReloaders[key];
+  }
+  function retryFailedLoads() {
+    var keys = Object.keys(failedReloaders);
+    if (!keys.length) return;
+    var jobs = [];
+    keys.forEach(function (key) {
+      var fn = failedReloaders[key];
+      if (typeof fn === "function") jobs.push(fn);
+    });
+    failedReloaders = {};
+    jobs.forEach(function (fn) {
+      try { fn(); } catch (e) { /* 单个重试失败不影响其它加载项 */ }
+    });
+  }
+
+  var noticeState = { key: "", text: "", kind: "", lastAt: 0, timer: 0, sticky: false, retry: null };
+  var wasOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+  var connectivityBound = false;
+
+  function clearNoticeTimer() {
+    if (noticeState.timer) {
+      clearTimeout(noticeState.timer);
+      noticeState.timer = 0;
+    }
+  }
+
+  function hideAppNotice() {
+    clearNoticeTimer();
+    var node = document.getElementById("appNotice");
+    if (node) node.hidden = true;
+    noticeState.key = "";
+    noticeState.text = "";
+    noticeState.kind = "";
+    noticeState.retry = null;
+    noticeState.sticky = false;
+  }
+
+  function showAppNotice(text, opts) {
+    if (!text) return;
+    opts = opts || {};
+    var node = document.getElementById("appNotice");
+    if (!node) return;
+    var textEl = document.getElementById("appNoticeText");
+    var retryBtn = document.getElementById("appNoticeRetry");
+    var closeBtn = document.getElementById("appNoticeClose");
+    if (closeBtn && !closeBtn.__bound) {
+      closeBtn.__bound = true;
+      closeBtn.addEventListener("click", hideAppNotice);
+    }
+    var kind = opts.kind || "error";
+    var key = opts.key || text;
+    var sticky = !!opts.sticky || (kind === "network" && (wasOffline || (typeof navigator !== "undefined" && navigator.onLine === false)));
+    var duration = opts.duration != null ? opts.duration : APP_NOTICE_MS;
+    var now = Date.now();
+    var sameText = noticeState.key === key && noticeState.text === text;
+    var sameNetwork = kind === "network" && noticeState.kind === "network" && now - noticeState.lastAt < 5000;
+
+    // 同一个失败不重复弹出；短时间连续同类网络失败合并为一条
+    if (!node.hidden && (sameText || sameNetwork)) {
+      if (!sameText && textEl) textEl.textContent = text;
+      noticeState.key = key;
+      noticeState.text = text;
+      noticeState.lastAt = now;
+      noticeState.sticky = sticky;
+      if (retryBtn) {
+        noticeState.retry = typeof opts.retry === "function" ? opts.retry : null;
+        retryBtn.hidden = !noticeState.retry;
+        retryBtn.textContent = opts.retryLabel || "重试";
+      }
+      clearNoticeTimer();
+      if (!sticky) {
+        noticeState.timer = setTimeout(hideAppNotice, duration);
+      }
+      return;
+    }
+
+    node.hidden = false;
+    node.classList.remove("is-error", "is-network", "is-info", "is-success");
+    node.classList.add("is-" + kind);
+    node.setAttribute("role", kind === "error" || kind === "network" ? "alert" : "status");
+    if (textEl) textEl.textContent = text;
+    noticeState.key = key;
+    noticeState.text = text;
+    noticeState.kind = kind;
+    noticeState.lastAt = now;
+    noticeState.sticky = sticky;
+    noticeState.retry = typeof opts.retry === "function" ? opts.retry : null;
+    if (retryBtn) {
+      retryBtn.hidden = !noticeState.retry;
+      retryBtn.textContent = opts.retryLabel || "重试";
+      retryBtn.onclick = function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var fn = noticeState.retry;
+        hideAppNotice();
+        if (fn) fn();
+      };
+    }
+    clearNoticeTimer();
+    if (!sticky) {
+      noticeState.timer = setTimeout(hideAppNotice, duration);
+    }
+  }
+
+  function notifyFailure(err, opts) {
+    opts = opts || {};
+    var detail = describeFailure(err, opts.fallback);
+    var text = opts.context ? opts.context + "：" + detail : detail;
+    var kind = isNetworkFailure(err) ? "network" : "error";
+    showAppNotice(text, {
+      kind: kind,
+      key: opts.key || (opts.context || "failure") + "|" + detail,
+      retry: opts.retry,
+      retryLabel: opts.retryLabel
+    });
+  }
+
+  function buildLoadState(kind, title, detail, retry, retryLabel) {
+    var box = el("div", "empty load-state" + (kind === "error" ? " is-error" : " is-loading"));
+    if (kind === "error") {
+      box.setAttribute("role", "alert");
+    } else {
+      box.setAttribute("role", "status");
+      var spin = el("span", "load-state-spinner");
+      spin.setAttribute("aria-hidden", "true");
+      box.appendChild(spin);
+    }
+    box.appendChild(el("p", "empty-title", title || (kind === "error" ? "加载失败" : "加载中…")));
+    if (detail) box.appendChild(el("p", "empty-sub", detail));
+    if (typeof retry === "function") {
+      var btn = el("button", "load-state-retry", retryLabel || "重试");
+      btn.type = "button";
+      btn.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        retry();
+      });
+      box.appendChild(btn);
+    }
+    return box;
+  }
+
+  function setupConnectivity() {
+    if (connectivityBound) return;
+    connectivityBound = true;
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      wasOffline = true;
+      showAppNotice(NETWORK_ERROR_TEXT, { kind: "network", sticky: true, key: "network-offline" });
+    }
+    window.addEventListener("offline", function () {
+      if (wasOffline) return;
+      wasOffline = true;
+      showAppNotice(NETWORK_ERROR_TEXT, { kind: "network", sticky: true, key: "network-offline" });
+    });
+    window.addEventListener("online", function () {
+      if (!wasOffline) return;
+      wasOffline = false;
+      showAppNotice("网络已恢复", { kind: "success", key: "network-online", duration: 3200 });
+      retryFailedLoads();
     });
   }
 
@@ -241,7 +453,11 @@
       .catch(function (err) {
         quitCache.habits = prev;
         renderQuit();
-        console.warn("[ridebook] 习惯排序保存失败", err);
+        notifyFailure(err, {
+          context: "习惯排序保存失败",
+          key: "quit-order",
+          retry: function () { reorderQuit(ids); }
+        });
       });
   }
 
@@ -260,7 +476,11 @@
           if (current === "account") renderAccountStats();
         }
       }).catch(function (err) {
-        console.warn("[ridebook] 任务同步失败", err);
+        notifyFailure(err, {
+          context: "任务保存失败",
+          key: "tasks-save",
+          retry: function () { scheduleSync(section); }
+        });
       });
     }, 300);
   }
@@ -277,6 +497,9 @@
   }
 
   function loadTasks() {
+    tasksLoadState.status = "loading";
+    tasksLoadState.error = null;
+    if (inited && ORDER.indexOf(current) >= 0) renderList(current);
     return apiJson("/api/tasks")
       .then(function (data) {
         var all = (data && data.tasks) || {};
@@ -286,6 +509,9 @@
             return backfillTaskDoneDates(norm(raw), s);
           });
         });
+        tasksLoadState.status = "ready";
+        tasksLoadState.error = null;
+        markLoadOk("tasks");
         if (data && data.stats) {
           applyStats(data.stats);
           ORDER.forEach(function (s) {
@@ -294,9 +520,71 @@
         }
       })
       .catch(function (err) {
-        ORDER.forEach(function (s) { tasksCache[s] = []; });
-        console.warn("[ridebook] 任务加载失败", err);
+        // 保留上次成功缓存，失败时展示失败态与重试，绝不能清空缓存后伪装成「还没有任务」
+        tasksLoadState.status = "error";
+        tasksLoadState.error = err;
+        markLoadFailed("tasks", retryTasksLoad);
+        notifyFailure(err, { context: "任务加载失败", key: "tasks-load", retry: retryTasksLoad });
+        if (inited) {
+          if (ORDER.indexOf(current) >= 0) renderSection(current);
+          else if (current === "account") renderAccountStats();
+        }
       });
+  }
+
+  function retryTasksLoad() {
+    if (tasksLoadState.status === "loading") return;
+    loadTasks().then(function () {
+      if (tasksLoadState.status !== "ready") return;
+      updateNavCounts();
+      if (!inited) return;
+      ORDER.forEach(function (s) { renderStats(s); });
+      if (ORDER.indexOf(current) >= 0) renderSection(current);
+      else if (current === "account") renderAccountStats();
+    });
+  }
+
+  function showBootLoading() {
+    ORDER.forEach(function (section) {
+      var statsWrap = $('[data-stats="' + section + '"]');
+      if (statsWrap) {
+        var statMsg = el("div", "stats-load-state", "加载中…");
+        statMsg.setAttribute("role", "status");
+        statsWrap.innerHTML = "";
+        statsWrap.appendChild(statMsg);
+      }
+      var wrap = $('[data-list="' + section + '"]');
+      if (wrap) {
+        wrap.innerHTML = "";
+        wrap.appendChild(buildLoadState("loading", "加载中…", "正在读取任务"));
+      }
+    });
+    var todoStats = $('[data-stats="todo"]');
+    if (todoStats) {
+      var todoStatMsg = el("div", "stats-load-state", "加载中…");
+      todoStatMsg.setAttribute("role", "status");
+      todoStats.innerHTML = "";
+      todoStats.appendChild(todoStatMsg);
+    }
+    var todoList = $("#todoList");
+    if (todoList) {
+      todoList.innerHTML = "";
+      todoList.appendChild(buildLoadState("loading", "加载中…", "正在读取待办"));
+    }
+    var todoEmpty = $("#todoEmpty");
+    if (todoEmpty) todoEmpty.hidden = true;
+  }
+
+  function clearBootLoading() {
+    ORDER.forEach(function (section) {
+      var wrap = $('[data-list="' + section + '"]');
+      if (!wrap) return;
+      $all(".load-state.is-loading", wrap).forEach(function (node) { node.remove(); });
+    });
+    var todoList = $("#todoList");
+    if (todoList) {
+      $all(".load-state.is-loading", todoList).forEach(function (node) { node.remove(); });
+    }
   }
 
   /* ---------- 图标 ---------- */
@@ -392,6 +680,14 @@
     var tasks = getTasks(section);
     var wrap = $('[data-stats="' + section + '"]');
     if (!wrap) return;
+    if (tasksLoadState.status === "loading" || tasksLoadState.status === "error") {
+      wrap.innerHTML = "";
+      var stateMsg = el("div", "stats-load-state" + (tasksLoadState.status === "error" ? " is-error" : ""),
+        tasksLoadState.status === "loading" ? "加载中…" : "任务统计加载失败");
+      stateMsg.setAttribute("role", tasksLoadState.status === "error" ? "alert" : "status");
+      wrap.appendChild(stateMsg);
+      return;
+    }
 
     var active = tasks.filter(function (t) { var n = norm(t); return n.done < n.days; }).length;
     var doneCount = tasks.length - active;
@@ -717,10 +1013,7 @@
     }
 
     var cnt = $('[data-count="' + section + '"]');
-    countUp(cnt, tasks.length);
     var lbl = $('[data-count-label="' + section + '"]');
-    if (lbl) lbl.textContent = shown.length + " 项";
-
     var view = $('.view[data-view="' + section + '"]');
     var title = view ? view.querySelector(".group-title") : null;
     if (title) {
@@ -729,6 +1022,20 @@
     syncEyeToggle(section, todayOnly);
 
     wrap.innerHTML = "";
+    if (tasksLoadState.status === "loading") {
+      wrap.appendChild(buildLoadState("loading", "加载中…", "正在读取任务"));
+      if (lbl) lbl.textContent = "加载中…";
+      return;
+    }
+    if (tasksLoadState.status === "error") {
+      wrap.appendChild(buildLoadState("error", "任务加载失败",
+        describeFailure(tasksLoadState.error, "请稍后重试"), retryTasksLoad));
+      if (lbl) lbl.textContent = "加载失败";
+      return;
+    }
+
+    countUp(cnt, tasks.length);
+    if (lbl) lbl.textContent = shown.length + " 项";
     if (!shown.length) {
       var empty = el("div", "empty");
       var icon = el("div");
@@ -772,6 +1079,17 @@
   function renderDailyFocus() {
     var host = document.getElementById("dailyFocus");
     if (!host) return;
+    if (tasksLoadState.status === "loading" || tasksLoadState.status === "error") {
+      host.innerHTML = "";
+      host.classList.add("is-empty");
+      host.appendChild(el("h2", "daily-focus-title",
+        tasksLoadState.status === "loading" ? "加载中…" : "任务加载失败"));
+      host.appendChild(el("p", "daily-focus-copy",
+        tasksLoadState.status === "loading"
+          ? "正在读取今天的学习任务。"
+          : describeFailure(tasksLoadState.error, "请稍后重试")));
+      return;
+    }
     var today = isoDay(new Date());
     var active = getTasks("study").filter(function (t) {
       var tt = norm(t);
@@ -2544,6 +2862,17 @@
 
   /* ---------- 账号页 ---------- */
   function renderAccountStats() {
+    var loading = accountStatsState.status === "loading";
+    var failed = accountStatsState.status === "error";
+    if (loading || failed) {
+      ["acctStudyDays", "acctExerciseDays", "acctStudyStreak", "acctExerciseStreak"].forEach(function (id) {
+        var node = document.getElementById(id);
+        if (node) node.textContent = "—";
+      });
+      var journey = document.getElementById("acctJourney");
+      if (journey) journey.textContent = failed ? "账号数据加载失败" : "正在加载账号数据…";
+      return;
+    }
     /* 学习累计/连续与学习日历同一新口径（calCollect("study") 的 allDone），锻炼仍用后端统计 */
     var sc = studyCheckinCounts(calCollect("study"));
     var sd = document.getElementById("acctStudyDays");
@@ -2561,20 +2890,67 @@
     }
   }
 
+  function renderAccountStatsStatus() {
+    var box = document.getElementById("accountStatsStatus");
+    if (!box) return;
+    box.innerHTML = "";
+    box.className = "inline-status";
+    if (accountStatsState.status === "loading") {
+      box.hidden = false;
+      box.classList.add("is-loading");
+      box.setAttribute("role", "status");
+      var spin = el("span", "load-state-spinner");
+      spin.setAttribute("aria-hidden", "true");
+      box.appendChild(spin);
+      box.appendChild(el("span", null, "正在加载账号统计…"));
+      return;
+    }
+    if (accountStatsState.status === "error") {
+      box.hidden = false;
+      box.classList.add("is-error");
+      box.setAttribute("role", "alert");
+      box.appendChild(el("span", null,
+        "账号数据加载失败：" + describeFailure(accountStatsState.error, "请稍后重试")));
+      var btn = el("button", "inline-status-retry", "重试");
+      btn.type = "button";
+      btn.addEventListener("click", retryAccountStatsLoad);
+      box.appendChild(btn);
+      return;
+    }
+    box.hidden = true;
+  }
+
+  function retryAccountStatsLoad() {
+    if (accountStatsState.status === "loading") return;
+    loadAccountStats();
+  }
+
   function loadAccountStats() {
+    accountStatsState.status = "loading";
+    accountStatsState.error = null;
     renderAccountStats();
+    renderAccountStatsStatus();
     return apiJson("/api/account/stats").then(function (data) {
       if (data && data.stats) {
         applyStats(data.stats);
-        renderAccountStats();
       }
+      accountStatsState.status = "ready";
+      accountStatsState.error = null;
+      markLoadOk("accountStats");
+      renderAccountStats();
+      renderAccountStatsStatus();
     }).catch(function (err) {
-      console.warn("[ridebook] 账号数据加载失败", err);
+      accountStatsState.status = "error";
+      accountStatsState.error = err;
+      markLoadFailed("accountStats", retryAccountStatsLoad);
+      notifyFailure(err, { context: "账号数据加载失败", key: "account-stats", retry: retryAccountStatsLoad });
+      renderAccountStats();
+      renderAccountStatsStatus();
     });
   }
 
   /* ---------- 征程打卡日历 ---------- */
-  var checkinState = { year: 0, month: 0, days: null, token: 0, section: "all" };
+  var checkinState = { year: 0, month: 0, days: null, token: 0, section: "all", status: "idle", error: null };
   var CHECK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
   var CHECKIN_KINDS = {
     all: { title: "征程足迹", hint: "当天有学习、锻炼或阅读记录会显示 ✓" },
@@ -2614,22 +2990,79 @@
   }
 
   function loadCheckinMonth() {
+    checkinState.status = "loading";
+    checkinState.error = null;
     checkinState.days = null;
     renderCheckinGrid();
+    renderCheckinStatus();
     var token = ++checkinState.token;
     apiJson("/api/account/checkins?year=" + checkinState.year + "&month=" + checkinState.month
       + "&section=" + checkinState.section)
       .then(function (data) {
         if (token !== checkinState.token) return;
         checkinState.days = (data && data.days) || [];
+        checkinState.status = "ready";
+        checkinState.error = null;
+        markLoadOk("checkin");
         renderCheckinGrid();
+        renderCheckinStatus();
       })
       .catch(function (err) {
         if (token !== checkinState.token) return;
+        checkinState.status = "error";
+        checkinState.error = err;
         checkinState.days = [];
+        markLoadFailed("checkin", retryCheckinMonth);
+        notifyFailure(err, { context: "打卡记录加载失败", key: "checkin-load", retry: retryCheckinMonth });
         renderCheckinGrid();
-        console.warn("[ridebook] 打卡记录加载失败", err);
+        renderCheckinStatus();
       });
+  }
+
+  function retryCheckinMonth() {
+    if (checkinState.status === "loading") return;
+    loadCheckinMonth();
+  }
+
+  function renderCheckinStatus() {
+    var box = document.getElementById("checkinStatus");
+    var grid = document.getElementById("checkinGrid");
+    if (!box) return;
+    box.innerHTML = "";
+    box.className = "checkin-status";
+    if (grid) {
+      grid.classList.toggle("is-loading", checkinState.status === "loading");
+      grid.classList.toggle("is-error", checkinState.status === "error");
+    }
+    if (checkinState.status === "loading") {
+      box.hidden = false;
+      box.classList.add("is-loading");
+      box.setAttribute("role", "status");
+      var spin = el("span", "load-state-spinner");
+      spin.setAttribute("aria-hidden", "true");
+      box.appendChild(spin);
+      box.appendChild(el("span", null, "正在加载打卡记录…"));
+      return;
+    }
+    if (checkinState.status === "error") {
+      box.hidden = false;
+      box.classList.add("is-error");
+      box.setAttribute("role", "alert");
+      box.appendChild(el("span", null,
+        "打卡记录加载失败：" + describeFailure(checkinState.error, "请稍后重试")));
+      var btn = el("button", "checkin-status-retry", "重试");
+      btn.type = "button";
+      btn.addEventListener("click", retryCheckinMonth);
+      box.appendChild(btn);
+      return;
+    }
+    if (checkinState.status === "ready" && (!checkinState.days || !checkinState.days.length)) {
+      box.hidden = false;
+      box.classList.add("is-empty");
+      box.appendChild(el("span", null, "本月还没有打卡记录"));
+      return;
+    }
+    box.hidden = true;
   }
 
   function shiftCheckinMonth(delta) {
@@ -2767,6 +3200,14 @@
   function renderStudyCheckinHint(cal) {
     var hint = document.getElementById("studyCheckinHint");
     if (!hint) return;
+    if (tasksLoadState.status === "loading") {
+      hint.textContent = "正在加载打卡数据…";
+      return;
+    }
+    if (tasksLoadState.status === "error") {
+      hint.textContent = "打卡数据加载失败，请重试任务加载";
+      return;
+    }
     cal = cal || calCollect("study");
     var s = studyCheckinCounts(cal);
     hint.textContent = "累计学习 " + s.total + " 天   连续学习 " + s.streak + " 天";
@@ -3021,6 +3462,14 @@
   function renderSectCalHint(section, cal) {
     var hint = document.getElementById(section + "CheckinHint");
     if (!hint) return;
+    if (tasksLoadState.status === "loading") {
+      hint.textContent = "正在加载打卡数据…";
+      return;
+    }
+    if (tasksLoadState.status === "error") {
+      hint.textContent = "打卡数据加载失败，请重试任务加载";
+      return;
+    }
     cal = cal || calCollect(section);
     var s = studyCheckinCounts(cal);
     var label = SECT_CAL[section].label;
@@ -3316,35 +3765,69 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(settingsState)
       }).catch(function (err) {
-        console.warn("[ridebook] 设置同步失败", err);
+        notifyFailure(err, {
+          context: "设置保存失败",
+          key: "settings-save",
+          retry: function () { saveUserSettings(); }
+        });
       });
     }, 300);
   }
 
   function loadUserSettings() {
+    settingsLoadState.status = "loading";
+    settingsLoadState.error = null;
     return apiJson("/api/settings").then(function (data) {
       var s = data && data.settings;
-      if (!s) return;
-      navOrder = normalizeNavList(s.navOrder);
-      navHidden = normalizeNavList(s.navHidden);
-      ensureNavComplete();
-      customBg = s.customBg || "";
-      settingsState = {
-        theme: s.theme === "light" ? "light" : "dark",
-        bgDark: s.bgDark || "dark-swallower",
-        bgLight: s.bgLight || "light-sky"
-      };
-      try {
-        localStorage.setItem(THEME_KEY, settingsState.theme);
-        localStorage.setItem(BG_KEY, settingsState.bgDark);
-        localStorage.setItem(BG_KEY_LIGHT, settingsState.bgLight);
-        if (customBg) localStorage.setItem(CUSTOM_BG_KEY, customBg);
-        else localStorage.removeItem(CUSTOM_BG_KEY);
-      } catch (err) {}
+      if (s) {
+        navOrder = normalizeNavList(s.navOrder);
+        navHidden = normalizeNavList(s.navHidden);
+        ensureNavComplete();
+        customBg = s.customBg || "";
+        settingsState = {
+          theme: s.theme === "light" ? "light" : "dark",
+          bgDark: s.bgDark || "dark-swallower",
+          bgLight: s.bgLight || "light-sky"
+        };
+        try {
+          localStorage.setItem(THEME_KEY, settingsState.theme);
+          localStorage.setItem(BG_KEY, settingsState.bgDark);
+          localStorage.setItem(BG_KEY_LIGHT, settingsState.bgLight);
+          if (customBg) localStorage.setItem(CUSTOM_BG_KEY, customBg);
+          else localStorage.removeItem(CUSTOM_BG_KEY);
+        } catch (err) {}
+      }
       settingsLoaded = true;
+      settingsLoadState.status = "ready";
+      settingsLoadState.error = null;
+      markLoadOk("settings");
+      if (inited) applyLoadedUserSettings();
     }).catch(function (err) {
-      console.warn("[ridebook] 设置加载失败", err);
+      settingsLoadState.status = "error";
+      settingsLoadState.error = err;
+      markLoadFailed("settings", retrySettingsLoad);
+      notifyFailure(err, { context: "设置加载失败", key: "settings-load", retry: retrySettingsLoad });
     });
+  }
+
+  function retrySettingsLoad() {
+    if (settingsLoadState.status === "loading") return;
+    loadUserSettings();
+  }
+
+  function applyLoadedUserSettings() {
+    if (!inited) return;
+    applyNavOrder();
+    renderNavOrder();
+    renderSettingsSummaries();
+    setTheme(settingsState.theme, false);
+    var picks = currentPicks();
+    var defaultId = settingsState.theme === "light" ? "light-sky" : "dark-swallower";
+    var defaults = picks.filter(function (item) { return item.id === defaultId; })[0] || picks[0];
+    var saved = savedBgFor(settingsState.theme);
+    var pick = picks.filter(function (item) { return item.id === saved; })[0] || defaults;
+    applyBackground(pick.id, false);
+    renderSettingsSummaries();
   }
 
   function renderSettingsSummaries() {
@@ -3522,7 +4005,7 @@
       if (fill) fillAiForm(aiConfigState);
     }).catch(function (err) {
       if (err && err.status === 401) return;
-      setAiStatus("读取模型配置失败，可稍后重试。", "error");
+      setAiStatus(describeFailure(err, "读取模型配置失败，可稍后重试。"), "error");
     });
   }
 
@@ -3555,7 +4038,7 @@
       fillAiForm(aiConfigState);
       setAiStatus("已保存，AI 助手会使用这个模型。", "ok");
     }).catch(function (err) {
-      setAiStatus((err && err.message) || "保存失败，请稍后再试。", "error");
+      setAiStatus(describeFailure(err, "保存失败，请稍后再试。"), "error");
     }).then(function () {
       if (btn) btn.disabled = false;
     });
@@ -3582,7 +4065,7 @@
       var latency = Number(data && data.latency) || 0;
       setAiStatus("连接成功 · " + (data.model || payload.model) + (latency ? " · " + latency + "ms" : ""), "ok");
     }).catch(function (err) {
-      setAiStatus((err && err.message) || "连接失败，请检查 Base URL、模型和 API Key。", "error");
+      setAiStatus(describeFailure(err, "连接失败，请检查 Base URL、模型和 API Key。"), "error");
     }).then(function () {
       if (btn) btn.disabled = false;
     });
@@ -3601,7 +4084,7 @@
       fillAiForm(aiConfigState);
       setAiStatus("已清除，改用默认豆包免费模型。", "ok");
     }).catch(function (err) {
-      setAiStatus((err && err.message) || "清除失败，请稍后再试。", "error");
+      setAiStatus(describeFailure(err, "清除失败，请稍后再试。"), "error");
     }).then(function () {
       if (btn) btn.disabled = false;
     });
@@ -4206,15 +4689,29 @@
   }
 
   function loadQuit() {
+    quitLoadState.status = "loading";
+    quitLoadState.error = null;
+    if (current === "quit") renderQuit();
     return apiJson("/api/quit").then(function (data) {
       quitCache.habits = Array.isArray(data.habits) ? data.habits : [];
       quitCache.failures = Array.isArray(data.failures) ? data.failures : [];
       quitCache.stats = data.stats || { active: 0, failures: 0, bestDays: 0 };
+      quitLoadState.status = "ready";
+      quitLoadState.error = null;
+      markLoadOk("quit");
       renderQuit();
     }).catch(function (err) {
-      console.warn("[ling] 坚持数据加载失败", err);
-      renderQuit();
+      quitLoadState.status = "error";
+      quitLoadState.error = err;
+      markLoadFailed("quit", retryQuitLoad);
+      notifyFailure(err, { context: "坚持数据加载失败", key: "quit-load", retry: retryQuitLoad });
+      if (current === "quit") renderQuit();
     });
+  }
+
+  function retryQuitLoad() {
+    if (quitLoadState.status === "loading") return;
+    loadQuit();
   }
 
   function elapsedText(ms) {
@@ -4239,6 +4736,24 @@
     var listEl = document.getElementById("quitList");
     var countEl = document.getElementById("quitCount");
     if (!statsEl || !listEl) return;
+    if (quitLoadState.status === "loading" || quitLoadState.status === "error") {
+      statsEl.innerHTML = "";
+      var stateMsg = el("div", "stats-load-state" + (quitLoadState.status === "error" ? " is-error" : ""),
+        quitLoadState.status === "loading" ? "正在加载坚持统计…" : "坚持统计加载失败");
+      stateMsg.setAttribute("role", quitLoadState.status === "error" ? "alert" : "status");
+      statsEl.appendChild(stateMsg);
+      listEl.innerHTML = "";
+      if (quitLoadState.status === "loading") {
+        listEl.appendChild(buildLoadState("loading", "加载中…", "正在读取坚持数据"));
+        if (countEl) countEl.textContent = "加载中…";
+      } else {
+        listEl.appendChild(buildLoadState("error", "坚持数据加载失败",
+          describeFailure(quitLoadState.error, "请稍后重试"), retryQuitLoad));
+        if (countEl) countEl.textContent = "加载失败";
+      }
+      stopQuitTicker();
+      return;
+    }
     var st = quitCache.stats || {};
     statsEl.innerHTML =
       '<div class="stat">' +
@@ -4404,7 +4919,11 @@
       })
       .catch(function (err) {
         if (btn) btn.disabled = false;
-        console.warn("[ling] 开始坚持失败", err);
+        notifyFailure(err, {
+          context: "开始坚持失败",
+          key: "quit-start",
+          retry: function () { startQuit(id, btn); }
+        });
       });
   }
 
@@ -4418,7 +4937,7 @@
     }, function () {
       apiJson("/api/quit/" + encodeURIComponent(h.id) + "/fail", { method: "POST" })
         .then(function () { return loadQuit(); })
-        .catch(function (err) { console.warn("[ling] 记录失败失败", err); });
+        .catch(function (err) { notifyFailure(err, { context: "记录失败失败", key: "quit-fail" }); });
     });
   }
 
@@ -4432,7 +4951,7 @@
     }, function () {
       apiJson("/api/quit/" + encodeURIComponent(h.id), { method: "DELETE" })
         .then(function () { return loadQuit(); })
-        .catch(function (err) { console.warn("[ling] 删除习惯失败", err); });
+        .catch(function (err) { notifyFailure(err, { context: "删除习惯失败", key: "quit-delete" }); });
     });
   }
 
@@ -4628,7 +5147,7 @@
           closeQuitModal();
           return loadQuit();
         }).catch(function (err) {
-          console.warn("[ling] 添加习惯失败", err);
+          notifyFailure(err, { context: "添加习惯失败", key: "quit-add" });
         }).then(function () {
           if (submit) submit.disabled = false;
         });
@@ -4975,16 +5494,29 @@
         applyBackground(CUSTOM_BG_ID);
         renderSettingsSummaries();
         if (settingsLoaded) {
-          apiJson("/api/settings", {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ customBg: dataUrl })
-          }).catch(function (err) {
-            console.warn("[ridebook] 自定义背景保存失败", err);
+          saveCustomBackground(dataUrl);
+        } else {
+          showAppNotice("自定义背景已应用到本机，但账号设置未加载，暂时无法同步到账号", {
+            kind: "error",
+            key: "custom-bg-settings-not-loaded"
           });
         }
       });
       input.value = ""; // 允许连续选同一个文件
+    });
+  }
+
+  function saveCustomBackground(dataUrl) {
+    apiJson("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ customBg: dataUrl })
+    }).catch(function (err) {
+      notifyFailure(err, {
+        context: "自定义背景保存失败",
+        key: "custom-bg-save",
+        retry: function () { saveCustomBackground(dataUrl); }
+      });
     });
   }
 
@@ -5224,7 +5756,10 @@
   }
 
   /* ---------- AI 教练 ---------- */
-  var assistantState = { messages: [], seeded: false, busy: false, sessionId: "", restored: false, status: "active", sessions: [] };
+  var assistantState = {
+    messages: [], seeded: false, busy: false, sessionId: "", restored: false,
+    status: "active", sessions: [], sessionsStatus: "idle", sessionsError: null
+  };
   // 待发送图片（JPEG data URL）：与当前会话同生命周期，切换/新建会话、发送成功后清空
   var assistantImage = "";
   var assistantVideo = "";
@@ -5289,6 +5824,11 @@
     if (beforeId) params.push("before_id=" + encodeURIComponent(beforeId));
     params.push("limit=20");
     if (params.length) url += "?" + params.join("&");
+    if (!append) {
+      assistantState.sessionsStatus = "loading";
+      assistantState.sessionsError = null;
+      assistantRenderSessions();
+    }
     return apiJson(url).then(function (data) {
       var newList = (data && data.sessions) || [];
       if (append) {
@@ -5299,11 +5839,32 @@
       assistantSessionsCursor.hasMore = !!(data && data.hasMore);
       assistantSessionsCursor.before = (data && data.nextBeforeId) || "";
       assistantSessionsCursor.q = q;
+      assistantState.sessionsStatus = "ready";
+      assistantState.sessionsError = null;
+      markLoadOk("sessions");
       assistantRenderSessions();
       assistantRenderSessionsMore();
-    }).catch(function () {
-      if (!append) { assistantState.sessions = []; assistantRenderSessions(); }
+    }).catch(function (err) {
+      if (!append) {
+        assistantState.sessions = [];
+        assistantSessionsCursor.hasMore = false;
+        assistantState.sessionsStatus = "error";
+        assistantState.sessionsError = err;
+        assistantRenderSessionsMore();
+        assistantRenderSessions();
+      }
+      markLoadFailed("sessions", retryAssistantSessions);
+      notifyFailure(err, {
+        context: append ? "加载更多会话失败" : "会话列表加载失败",
+        key: append ? "sessions-more" : "sessions-load",
+        retry: append ? assistantLoadMoreSessions : retryAssistantSessions
+      });
     });
+  }
+  function retryAssistantSessions() {
+    if (assistantState.sessionsStatus === "loading") return;
+    var search = $("#assistantSessionsSearch");
+    assistantLoadSessions(search ? search.value : assistantSessionsCursor.q);
   }
   function assistantLoadMoreSessions() {
     if (!assistantSessionsCursor.hasMore || !assistantSessionsCursor.before) return;
@@ -5329,28 +5890,42 @@
     if (!list) return;
     var count = $("#assistantSessionsCount");
     if (count) count.textContent = assistantState.sessions.length ? assistantState.sessions.length + " 条会话" : "";
-    if (!assistantState.sessions.length) {
-      list.innerHTML = '<div class="assistant-sessions-empty">还没有会话记录</div>';
+    var status = assistantState.sessionsStatus;
+    var html = "";
+    if (status === "loading") {
+      html += '<div class="assistant-sessions-loading" role="status">正在加载会话记录…</div>';
+    } else if (status === "error") {
+      html += '<div class="assistant-sessions-state is-error" role="alert">' +
+        '<span class="assistant-sessions-state-text">会话列表加载失败：' +
+        assistantEsc(describeFailure(assistantState.sessionsError, "请稍后重试")) + "</span>" +
+        '<button type="button" class="assistant-sessions-retry" data-sessions-retry="1">重试</button>' +
+        "</div>";
+    } else if (!assistantState.sessions.length) {
+      html += '<div class="assistant-sessions-empty">还没有会话记录</div>';
+      list.innerHTML = html;
       return;
     }
-    list.innerHTML = assistantState.sessions.map(function (s) {
-      var ended = s.status === "ended";
-      var isCurrent = s.id === assistantState.sessionId;
-      var sidEsc = assistantEsc(s.id);
-      return '<div class="assistant-session-item' + (ended ? " is-ended" : "") + (isCurrent ? " is-current" : "") +
-        '" role="option" aria-selected="' + (isCurrent ? "true" : "false") + '" data-sid="' + sidEsc + '">' +
-        '<button type="button" class="assistant-session-main" data-sid="' + sidEsc + '">' +
-        '<span class="assistant-session-title">' + assistantEsc(s.title || "新会话") + "</span>" +
-        '<span class="assistant-session-meta num">' + assistantEsc(formatShortTime(s.updatedAt)) + " · " + (s.messageCount || 0) + " 条</span>" +
-        "</button>" +
-        '<span class="assistant-session-badge' + (ended ? " is-ended" : "") + '">' + (ended ? "已结束" : "进行中") + "</span>" +
-        '<span class="assistant-session-actions">' +
-          (ended ? '<button type="button" class="assistant-session-action" data-action="reopen" data-sid="' + sidEsc + '" title="继续对话" aria-label="继续对话">续</button>' : "") +
-          '<button type="button" class="assistant-session-action" data-action="rename" data-sid="' + sidEsc + '" title="重命名" aria-label="重命名">✎</button>' +
-          '<button type="button" class="assistant-session-action" data-action="delete" data-sid="' + sidEsc + '" title="删除会话" aria-label="删除会话">✕</button>' +
-        "</span>" +
-        "</div>";
-    }).join("");
+    if (assistantState.sessions.length) {
+      html += assistantState.sessions.map(function (s) {
+        var ended = s.status === "ended";
+        var isCurrent = s.id === assistantState.sessionId;
+        var sidEsc = assistantEsc(s.id);
+        return '<div class="assistant-session-item' + (ended ? " is-ended" : "") + (isCurrent ? " is-current" : "") +
+          '" role="option" aria-selected="' + (isCurrent ? "true" : "false") + '" data-sid="' + sidEsc + '">' +
+          '<button type="button" class="assistant-session-main" data-sid="' + sidEsc + '">' +
+          '<span class="assistant-session-title">' + assistantEsc(s.title || "新会话") + "</span>" +
+          '<span class="assistant-session-meta num">' + assistantEsc(formatShortTime(s.updatedAt)) + " · " + (s.messageCount || 0) + " 条</span>" +
+          "</button>" +
+          '<span class="assistant-session-badge' + (ended ? " is-ended" : "") + '">' + (ended ? "已结束" : "进行中") + "</span>" +
+          '<span class="assistant-session-actions">' +
+            (ended ? '<button type="button" class="assistant-session-action" data-action="reopen" data-sid="' + sidEsc + '" title="继续对话" aria-label="继续对话">续</button>' : "") +
+            '<button type="button" class="assistant-session-action" data-action="rename" data-sid="' + sidEsc + '" title="重命名" aria-label="重命名">✎</button>' +
+            '<button type="button" class="assistant-session-action" data-action="delete" data-sid="' + sidEsc + '" title="删除会话" aria-label="删除会话">✕</button>' +
+          "</span>" +
+          "</div>";
+      }).join("");
+    }
+    list.innerHTML = html;
   }
 
   function assistantSessionsToggle(open) {
@@ -5398,7 +5973,7 @@
         assistantRestoreLatest();
       } else {
         assistantSessionsToggle(false);
-        setAssistantHint((err && err.status === 404) ? "会话不存在或已被删除。" : ((err && err.message) || "会话加载失败"), true);
+        setAssistantHint((err && err.status === 404) ? "会话不存在或已被删除。" : describeFailure(err, "会话加载失败"), true);
       }
     });
   }
@@ -5442,11 +6017,17 @@
   function assistantRestoreLatest() {
     // 刷新后恢复最近一次进行中的会话（L1 持久化）
     apiJson("/api/ai/session").then(function (data) {
+      markLoadOk("assistantRestore");
       var sess = data && data.session;
       if (!sess) return;
       assistantRenderSession(sess, data.messages, data);
-    }).catch(function () {
-      // 会话恢复失败不影响手动对话
+    }).catch(function (err) {
+      markLoadFailed("assistantRestore", assistantRestoreLatest);
+      notifyFailure(err, {
+        context: "会话恢复失败",
+        key: "assistant-restore",
+        retry: assistantRestoreLatest
+      });
     });
   }
 
@@ -5633,7 +6214,7 @@
         ? "登录后才能使用教练助手，请先登录。"
         : (err && err.status === 503
           ? (err.message || "AI 还没有配置。")
-          : ((err && err.message) || "生成失败，请稍后再试。"));
+          : describeFailure(err, "生成失败，请稍后再试。"));
       assistantBubble("assistant", '<span class="assistant-error">' + assistantEsc(msg) + "</span>");
       setAssistantHint(msg, true);
     }).then(function () {
@@ -6088,7 +6669,7 @@
         assistantLoadSessions();
         setAssistantHint("会话已结束，要点已存入长期记忆；发送下一条消息会自动开启新会话。");
       }).catch(function (err) {
-        setAssistantHint((err && err.message) || "结束会话失败", true);
+        setAssistantHint(describeFailure(err, "结束会话失败"), true);
       });
     });
 
@@ -6135,6 +6716,12 @@
     var sessionsList = $("#assistantSessionsList");
     if (sessionsList) {
       sessionsList.addEventListener("click", function (e) {
+        if (e.target.closest("[data-sessions-retry]")) {
+          e.preventDefault();
+          e.stopPropagation();
+          retryAssistantSessions();
+          return;
+        }
         var actionBtn = e.target.closest("[data-action]");
         if (actionBtn) {
           e.stopPropagation();
@@ -6189,7 +6776,7 @@
         var search = searchBox = $("#assistantSessionsSearch");
         assistantLoadSessions(search ? search.value : "");
       }).catch(function (err) {
-        setAssistantHint((err && err.message) || "删除失败", true);
+        setAssistantHint(describeFailure(err, "删除失败"), true);
       });
     });
   }
@@ -6206,7 +6793,7 @@
         var search = $("#assistantSessionsSearch");
         assistantLoadSessions(search ? search.value : "");
       }).catch(function (err) {
-        setAssistantHint((err && err.message) || "重命名失败", true);
+        setAssistantHint(describeFailure(err, "重命名失败"), true);
       });
     });
   }
@@ -6225,7 +6812,7 @@
         setAssistantHint("会话已恢复，可继续对话。");
       });
     }).catch(function (err) {
-      setAssistantHint((err && err.message) || "恢复失败", true);
+      setAssistantHint(describeFailure(err, "恢复失败"), true);
     });
   }
 
@@ -6279,7 +6866,7 @@
         form.reset();
         show("密码已更新，下次登录请用新密码", true);
       }).catch(function (err) {
-        show(err && err.message ? err.message : "修改密码失败");
+        show(describeFailure(err, "修改密码失败"));
       }).then(function () {
         if (submit) submit.disabled = false;
       });
@@ -6295,7 +6882,6 @@
   // 子待办展开状态：默认展开，收起后记住（重新渲染不丢）
   var todoSubtaskOpen = {};
   var todoSaving = false;
-  var todoNoticeTimer = 0;
 
   function normalizeTodo(raw) {
     var t = raw || {};
@@ -6321,13 +6907,32 @@
   }
 
   function loadTodos() {
+    todosLoadState.status = "loading";
+    todosLoadState.error = null;
+    if (inited && current === "todo") renderTodos();
     return apiJson("/api/todos").then(function (data) {
       todosCache = (Array.isArray(data.todos) ? data.todos : []).map(normalizeTodo);
+      todosLoadState.status = "ready";
+      todosLoadState.error = null;
+      markLoadOk("todos");
       if (current === "todo") renderTodos();
       updateNavCounts();
     }).catch(function (err) {
-      todosCache = [];
-      if (err && err.status !== 401) console.warn("[ling] 待办加载失败", err);
+      // 保留已有缓存，失败时展示失败态与重试，不把空列表当成加载成功
+      todosLoadState.status = "error";
+      todosLoadState.error = err;
+      markLoadFailed("todos", retryTodosLoad);
+      notifyFailure(err, { context: "待办加载失败", key: "todos-load", retry: retryTodosLoad });
+      if (current === "todo") renderTodos();
+    });
+  }
+
+  function retryTodosLoad() {
+    if (todosLoadState.status === "loading") return;
+    loadTodos().then(function () {
+      if (todosLoadState.status !== "ready") return;
+      if (current === "todo") renderTodos();
+      updateNavCounts();
     });
   }
 
@@ -6420,16 +7025,18 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: ids })
       }).catch(function (err) {
-        console.warn("[ling] 待办排序保存失败", err);
+        notifyFailure(err, {
+          context: "待办排序保存失败",
+          key: "todos-order",
+          retry: function () { saveTodoOrder(todosCache.slice().sort(todoCompare)); }
+        });
       });
     }, 300);
   }
 
   function showTodoNotice(text) {
-    clearTimeout(todoNoticeTimer);
-    var note = $("#todoOverviewNote");
-    if (note) note.textContent = text;
-    todoNoticeTimer = setTimeout(function () { todoNoticeTimer = 0; renderTodos(); }, 2800);
+    if (!text) return;
+    showAppNotice(text, { kind: "info", key: "todo-notice", duration: 2800 });
   }
 
   function buildTodoCard(t) {
@@ -6530,6 +7137,14 @@
   function renderTodoStats() {
     var wrap = $('[data-stats="todo"]');
     if (!wrap) return;
+    if (todosLoadState.status === "loading" || todosLoadState.status === "error") {
+      var stateMsg = el("div", "stats-load-state" + (todosLoadState.status === "error" ? " is-error" : ""),
+        todosLoadState.status === "loading" ? "加载中…" : "待办统计加载失败");
+      stateMsg.setAttribute("role", todosLoadState.status === "error" ? "alert" : "status");
+      wrap.innerHTML = "";
+      wrap.appendChild(stateMsg);
+      return;
+    }
     var today = isoDay(new Date());
     var active = todosCache.filter(function (t) { return !t.done; }).length;
     var todayCount = todosCache.filter(function (t) { return !t.done && t.date === today; }).length;
@@ -6560,6 +7175,20 @@
   function renderTodos() {
     var list = $("#todoList");
     if (!list) return;
+    var empty = $("#todoEmpty");
+    if (todosLoadState.status === "loading" || todosLoadState.status === "error") {
+      list.innerHTML = "";
+      if (todosLoadState.status === "loading") {
+        list.appendChild(buildLoadState("loading", "加载中…", "正在读取待办"));
+      } else {
+        list.appendChild(buildLoadState("error", "待办加载失败",
+          describeFailure(todosLoadState.error, "请稍后重试"), retryTodosLoad));
+      }
+      if (empty) empty.hidden = true;
+      renderTodoStats();
+      updateNavCounts();
+      return;
+    }
     var query = String(($("#todoSearch") || {}).value || "").trim().toLowerCase();
     var today = isoDay(new Date());
     var filtered = todosCache.filter(function (t) {
@@ -6572,7 +7201,6 @@
 
     list.innerHTML = "";
     filtered.forEach(function (t) { list.appendChild(buildTodoCard(t)); });
-    var empty = $("#todoEmpty");
     if (empty) {
       empty.hidden = filtered.length > 0;
       var title = empty.querySelector("strong");
@@ -6757,7 +7385,7 @@
       closeTodoModal();
       renderTodos();
     }).catch(function (err) {
-      showTodoNotice((err && err.message) || "保存失败，请稍后重试");
+      notifyFailure(err, { context: "保存待办失败", key: "todo-save" });
     }).then(function () {
       todoSaving = false;
       $("#todoSubmitBtn").disabled = false;
@@ -6854,7 +7482,7 @@
           todosCache = todosCache.filter(function (t) { return t.id !== id; });
           closeTodoModal();
           renderTodos();
-        }).catch(function (err) { showTodoNotice((err && err.message) || "删除失败"); });
+        }).catch(function (err) { notifyFailure(err, { context: "删除待办失败", key: "todo-delete" }); });
       });
     });
     $("#todoList").addEventListener("click", function (e) {
@@ -6886,7 +7514,7 @@
           showTodoNotice("已挪到明天");
         }).catch(function (err) {
           reschedule.disabled = false;
-          showTodoNotice((err && err.message) || "调整日期失败");
+          notifyFailure(err, { context: "调整待办日期失败", key: "todo-reschedule" });
         });
       } else if (toggle) {
         var id = toggle.getAttribute("data-todo-toggle");
@@ -6902,7 +7530,7 @@
           if (data.advanced) showTodoNotice("已完成，下次：" + todoDateText(saved));
         }).catch(function (err) {
           toggle.disabled = false;
-          showTodoNotice((err && err.message) || "更新失败");
+          notifyFailure(err, { context: "更新待办失败", key: "todo-update" });
         });
       } else if (subToggle) {
         var sid = subToggle.getAttribute("data-todo-subtask-toggle");
@@ -6917,7 +7545,7 @@
           var saved = normalizeTodo(data.todo);
           todosCache = todosCache.map(function (t) { return t.id === sid ? saved : t; });
           renderTodos();
-        }).catch(function (err) { showTodoNotice((err && err.message) || "更新失败"); });
+        }).catch(function (err) { notifyFailure(err, { context: "更新待办失败", key: "todo-update" }); });
       } else if (subsToggle) {
         var subsId = subsToggle.getAttribute("data-todo-subs-toggle");
         var subsCard = subsToggle.closest(".todo-card");
@@ -6944,7 +7572,7 @@
           apiJson("/api/todos/" + encodeURIComponent(delId), { method: "DELETE" }).then(function () {
             todosCache = todosCache.filter(function (t) { return t.id !== delId; });
             renderTodos();
-          }).catch(function (err) { showTodoNotice((err && err.message) || "删除失败"); });
+          }).catch(function (err) { notifyFailure(err, { context: "删除待办失败", key: "todo-delete" }); });
         });
       }
     });
@@ -6976,6 +7604,7 @@
   function init() {
     if (inited) return;
     inited = true;
+    clearBootLoading();
     restoreTimers();   // 任务已加载完，先把上次未结束的计时恢复成 paused
     applyNavOrder();
     bindTaskModal();
@@ -7010,12 +7639,24 @@
 
   function boot(user) {
     currentUid = String((user && (user.id || user.userId || user.uid)) || "");
-    var tasks = user ? loadTasks() : Promise.resolve();
-    var todos = user ? loadTodos() : Promise.resolve();
+    var hasUser = !!user;
+    tasksLoadState.status = hasUser ? "loading" : "ready";
+    tasksLoadState.error = null;
+    todosLoadState.status = hasUser ? "loading" : "ready";
+    todosLoadState.error = null;
+    if (hasUser) showBootLoading();
+    var tasks = hasUser ? loadTasks() : Promise.resolve();
+    var todos = hasUser ? loadTodos() : Promise.resolve();
     var settings = loadUserSettings();
     Promise.all([tasks, todos, settings])
       .then(function () { init(); })
       .catch(function () { init(); });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", setupConnectivity);
+  } else {
+    setupConnectivity();
   }
 
   window.ridebookBoot = boot;
