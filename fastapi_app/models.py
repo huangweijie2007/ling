@@ -33,6 +33,7 @@ class SubtaskIn(RequestBody):
 class TaskItemIn(RequestBody):
     id: Optional[str] = None
     title: str
+    firstStep: Optional[str] = None
     url: Optional[str] = None
     days: Optional[int] = None
     minutes: Optional[int] = None
@@ -50,6 +51,7 @@ class TaskItemIn(RequestBody):
     doneDates: Optional[list[str]] = None
     repeatRule: Optional[str] = None
     steps: Optional[list[SubtaskIn]] = None
+    durationFeedback: Optional[dict] = None
 
     @field_validator("title")
     @classmethod

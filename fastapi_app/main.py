@@ -600,7 +600,8 @@ async def api_tasks_put(section: str, request: Request):
         seen.add(task["id"])
         # 记录原始请求里缺失的进度/扩展字段，稍后用旧行回填，避免旧客户端把它们覆盖成默认值
         raw_missing[task["id"]] = set(
-            key for key in ("done", "doneDates", "lastDoneAt", "repeatRule", "steps")
+            key for key in ("done", "doneDates", "lastDoneAt", "repeatRule", "steps",
+                            "firstStep", "durationFeedback")
             if not isinstance(raw, dict) or key not in raw
         )
         cleaned.append(task)
@@ -611,7 +612,7 @@ async def api_tasks_put(section: str, request: Request):
         with conn.cursor() as cur:
             cur.execute(
                 "SELECT id, done, done_dates, last_done_at, day_count, day_count_date, "
-                "repeat_rule, steps FROM tasks "
+                "repeat_rule, steps, first_step, duration_feedback FROM tasks "
                 "WHERE user_id = %s AND section = %s",
                 (uid, section),
             )
@@ -631,19 +632,23 @@ async def api_tasks_put(section: str, request: Request):
                     t["repeat_rule"] = prev["repeat_rule"] or ""
                 if "steps" in missing:
                     t["steps"] = prev["steps"] or None
+                if "firstStep" in missing:
+                    t["first_step"] = prev.get("first_step") or ""
+                if "durationFeedback" in missing:
+                    t["duration_feedback"] = prev.get("duration_feedback") or None
             cur.execute(
                 "DELETE FROM tasks WHERE user_id = %s AND section = %s",
                 (uid, section),
             )
             if cleaned:
                 cur.executemany(
-                    "INSERT INTO tasks (id, user_id, section, title, url, days, minutes, unit, "
+                    "INSERT INTO tasks (id, user_id, section, title, first_step, duration_feedback, url, days, minutes, unit, "
                     "per_day, day_count, day_count_date, done_dates, mode, done, "
                     "last_done_at, created_at, sort, start_date, end_date, repeat_rule, steps) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     [
                         (
-                            t["id"], uid, section, t["title"], t["url"], t["days"], t["minutes"],
+                            t["id"], uid, section, t["title"], t["first_step"], t["duration_feedback"], t["url"], t["days"], t["minutes"],
                             t["unit"], t["per_day"], t["day_count"], t["day_count_date"],
                             t["done_dates"], t["mode"], t["done"], t["last_done_at"], t["created_at"],
                             t["sort"], t["start_date"], t["end_date"],
