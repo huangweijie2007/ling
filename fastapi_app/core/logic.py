@@ -163,6 +163,7 @@ def init_database():
                 "user_id INT UNSIGNED NOT NULL,"
                 "section VARCHAR(16) NOT NULL,"
                 "title VARCHAR(255) NOT NULL,"
+                "first_step VARCHAR(160) NOT NULL DEFAULT '',"
                 "days INT NOT NULL DEFAULT 1,"
                 "minutes INT NOT NULL DEFAULT 0,"
                 "mode VARCHAR(16) NOT NULL DEFAULT 'none',"
@@ -363,6 +364,8 @@ def init_database():
             for col, ddl in (
                 ("start_date", "DATE NULL AFTER days"),
                 ("end_date", "DATE NULL AFTER start_date"),
+                ("first_step", "VARCHAR(160) NOT NULL DEFAULT '' AFTER title"),
+                ("duration_feedback", "TEXT NULL AFTER repeat_rule"),
                 ("unit", "VARCHAR(10) NOT NULL DEFAULT 'day' AFTER minutes"),
                 # 每天次数：按天任务可要求每天完成多次（如 21 天每天 5 次）
                 ("per_day", "INT NOT NULL DEFAULT 1 AFTER unit"),
@@ -507,9 +510,17 @@ def task_json(row):
     start_date = row.get("start_date")
     end_date = row.get("end_date")
     count_date = row.get("day_count_date")
+    duration_feedback = None
+    try:
+        duration_feedback = json.loads(row.get("duration_feedback") or "")
+    except (TypeError, ValueError):
+        duration_feedback = None
+    if not isinstance(duration_feedback, dict):
+        duration_feedback = None
     return {
         "id": row["id"],
         "title": row["title"],
+        "firstStep": str(row.get("first_step") or "").strip(),
         "url": row.get("url") or "",
         "days": int(row["days"]),
         "minutes": int(row["minutes"]),
@@ -527,6 +538,7 @@ def task_json(row):
         "doneDates": [d for d in str(row.get("done_dates") or "").split(",") if d],
         "repeatRule": str(row.get("repeat_rule") or ""),
         "steps": parse_steps_json(row.get("steps")),
+        "durationFeedback": duration_feedback,
     }
 
 
@@ -898,9 +910,19 @@ def clean_task(raw):
             if d and d not in done_dates:
                 done_dates.append(d)
     steps = clean_steps(raw.get("steps"))
+    first_step = str(raw.get("firstStep") or "").strip()[:160]
+    duration_feedback = None
+    raw_feedback = raw.get("durationFeedback")
+    if isinstance(raw_feedback, dict):
+        rating = str(raw_feedback.get("rating") or "")
+        minutes = as_int(raw_feedback.get("minutes"), 1, 1440, 0)
+        at = as_int(raw_feedback.get("at"), 0, 9999999999999, 0)
+        if rating in ("easy", "right", "hard") and minutes > 0:
+            duration_feedback = {"minutes": minutes, "rating": rating, "at": at}
     return {
         "id": task_id,
         "title": title,
+        "first_step": first_step,
         "url": clean_task_url(raw.get("url")),
         "days": days,
         "minutes": as_int(raw.get("minutes"), 0, 1440, 0),
@@ -918,6 +940,7 @@ def clean_task(raw):
         "done_dates": ",".join(done_dates),
         "repeat_rule": clean_repeat_rule(raw.get("repeatRule")),
         "steps": json.dumps(steps, ensure_ascii=False) if steps else None,
+        "duration_feedback": json.dumps(duration_feedback, ensure_ascii=False) if duration_feedback else None,
     }
 
 
@@ -1623,6 +1646,7 @@ COACH_TOOLS = [
                     "mode": {"type": "string", "enum": ["countup", "countdown", "none"]},
                     "start_date": {"type": "string", "description": "YYYY-MM-DD，默认今天"},
                     "url": {"type": "string", "description": "网课网址（学习），可选"},
+                    "first_step": {"type": "string", "description": "任务的第一步说明，最多160字，可选"},
                 },
                 "required": ["section", "title"],
             },
@@ -1651,6 +1675,7 @@ COACH_TOOLS = [
                             "start_date": {"type": "string"},
                             "end_date": {"type": "string"},
                             "sort": {"type": "integer"},
+                            "first_step": {"type": "string"},
                         },
                     },
                 },
@@ -1693,9 +1718,9 @@ COACH_TOOLS = [
 ]
 
 TASK_TOOL_COLUMNS = (
-    "id, section, title, url, days, minutes, unit, per_day, day_count, "
+    "id, section, title, first_step, url, days, minutes, unit, per_day, day_count, "
     "day_count_date, done_dates, mode, done, last_done_at, created_at, sort, "
-    "start_date, end_date"
+    "start_date, end_date, duration_feedback"
 )
 
 
@@ -1777,6 +1802,7 @@ def tool_create_task(conn, uid, args):
         datetime.strptime(start_text, "%Y-%m-%d").date() if start_text else date.today()
     )
     end_date = start_date + timedelta(days=max(0, days - 1))
+    first_step = str(args.get("first_step") or "").strip()[:160]
 
     now_ms = int(time.time() * 1000)
     with conn.cursor() as cur:
@@ -1785,12 +1811,12 @@ def tool_create_task(conn, uid, args):
         sort = (int(min_sort) - 1) if min_sort is not None else 0
         task_id = "ai-" + uuid.uuid4().hex[:12]
         cur.execute(
-            "INSERT INTO tasks (id, user_id, section, title, url, days, minutes, unit, per_day, "
+            "INSERT INTO tasks (id, user_id, section, title, first_step, url, days, minutes, unit, per_day, "
             "day_count, day_count_date, mode, done, last_done_at, created_at, sort, "
             "start_date, end_date, done_dates) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 0, NULL, %s, 0, 0, %s, %s, %s, %s, '')",
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 0, NULL, %s, 0, 0, %s, %s, %s, %s, '')",
             (
-                task_id, uid, section, title, clean_task_url(args.get("url")),
+                task_id, uid, section, title, first_step, clean_task_url(args.get("url")),
                 days, minutes, unit, per_day, mode, now_ms, sort,
                 start_date, end_date,
             ),
@@ -1807,7 +1833,7 @@ def tool_create_task(conn, uid, args):
 
 
 # ---------- 工具层 T3：修改任务白名单字段（修改后回读确认） ----------
-TASK_UPDATE_FIELDS = ("title", "url", "days", "minutes", "unit", "per_day", "mode",
+TASK_UPDATE_FIELDS = ("title", "url", "first_step", "days", "minutes", "unit", "per_day", "mode",
                       "start_date", "end_date", "sort")
 
 
@@ -1843,6 +1869,11 @@ def tool_update_task(conn, uid, args):
                 sets.append("url = %s")
                 values.append(url)
                 changed.append("url={}".format(url or "清空"))
+            elif field == "first_step":
+                text = str(raw or "").strip()[:160]
+                sets.append("first_step = %s")
+                values.append(text)
+                changed.append("first_step={}".format(text or "清空"))
             elif field == "days":
                 n = _tool_int(raw, 1, 9999, None)
                 if n is None:
