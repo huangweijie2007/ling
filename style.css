@@ -503,6 +503,15 @@ body::after {
 .view[data-view="reading"] .list > .task,
 .view[data-view="quit"] .list > .task,
 .view[data-view="todo"] .todo-list > .todo-card { flex: none; }
+.daily-focus { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 18px; margin: 0 0 20px; padding: 18px 20px; border: 1px solid var(--ctl-bd-soft); border-radius: 16px; background: var(--ctl-surface); }
+.daily-focus-kicker { grid-column: 1; color: var(--accent); font-size: 12px; font-weight: 600; }
+.daily-focus-title { grid-column: 1; margin: 0; color: var(--ink); font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.daily-focus-copy, .daily-focus-duration { grid-column: 1; margin: 0; color: var(--steel); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.daily-focus-start { grid-column: 2; grid-row: 1 / span 4; min-height: 42px; padding: 0 18px; border-radius: 11px; background: var(--accent); color: var(--ink); font-weight: 600; }
+.daily-focus.is-empty { display: block; }
+.daily-focus.is-empty .daily-focus-title { font-size: 16px; }
+.daily-focus.is-empty .daily-focus-copy { margin-top: 5px; }
+@media (max-width: 560px) { .daily-focus { grid-template-columns: minmax(0, 1fr); } .daily-focus-start { grid-column: 1; grid-row: auto; justify-self: start; } }
 
 /* 外壳高度锁到一屏：页面本身不再滚动，滚动只发生在列表内部
    （用 :has 精确匹配当前激活视图，设置 / 日历 / 助手等仍按原样滚动） */
@@ -1483,6 +1492,17 @@ body.modal-open { overflow: hidden; }
   color: var(--charcoal);
   overflow-wrap: anywhere;
 }
+.timer-first-step { margin: -8px 0 18px; color: var(--steel); font-size: 14px; line-height: 1.55; overflow-wrap: anywhere; }
+.timer-first-step[hidden] { display: none; }
+.task-first-step-input { min-height: 64px; padding: 10px 12px; resize: vertical; line-height: 1.5; }
+.timer-feedback { margin: 20px 0 4px; padding-top: 18px; border-top: 1px solid var(--ctl-bd-soft); }
+.timer-feedback[hidden] { display: none; }
+.timer-feedback h3 { margin: 0 0 5px; color: var(--ink); font-size: 15px; font-weight: 600; }
+.timer-feedback p { margin: 0 0 12px; color: var(--steel); font-size: 13px; }
+.timer-feedback-options { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.timer-feedback-options button, .timer-feedback-skip { min-height: 40px; padding: 0 13px; border: 1px solid var(--ctl-bd-soft); border-radius: 10px; color: var(--ink); font-size: 13px; }
+.timer-feedback-options button:hover, .timer-feedback-options button:focus-visible, .timer-feedback-skip:hover, .timer-feedback-skip:focus-visible { background: var(--ctl-surface); border-color: var(--ctl-bd); }
+.timer-feedback-skip { margin-top: 8px; color: var(--steel); border-color: transparent; }
 .timer-clock {
   margin: 24px 0 26px;
   font-family: var(--font-num);
@@ -6050,6 +6070,9 @@ body[data-theme="light"] .todo-card:hover { border-color: rgba(23, 32, 41, 0.2);
 .todo-card.is-done .todo-card-title { color: var(--slate); text-decoration: line-through; text-decoration-thickness: 1px; text-decoration-color: var(--stone); }
 /* 子待办：右侧「数量 + 箭头」折叠，展开后与标题左对齐、上方一条分隔线 */
 .todo-card-side { align-self: center; display: flex; align-items: center; gap: 6px; height: 32px; }
+.todo-reschedule-btn { flex: none; height: 30px; padding: 0 9px; border: 1px solid var(--ctl-bd-soft); border-radius: 8px; color: var(--steel); font-size: 12px; transition: color 180ms var(--ease), border-color 180ms var(--ease), background-color 180ms var(--ease); }
+.todo-reschedule-btn:hover, .todo-reschedule-btn:focus-visible { color: var(--ink); border-color: var(--ctl-bd); background: var(--ctl-surface); }
+.todo-reschedule-btn:disabled { cursor: wait; opacity: 0.6; }
 .todo-edit-btn { flex: none; }
 .todo-del-btn { flex: none; opacity: 0.6; }
 .todo-card:hover .todo-del-btn, .todo-del-btn:hover, .todo-del-btn:focus-visible { opacity: 1; }

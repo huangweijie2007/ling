@@ -81,9 +81,11 @@
     return {
       id: t.id,
       title: t.title,
+      firstStep: String(t.firstStep || "").trim().slice(0, 160),
       url: t.url || "",
       days: t.days || t.target || 21,
       minutes: t.minutes || 0,
+      durationFeedback: t.durationFeedback && typeof t.durationFeedback === "object" ? t.durationFeedback : null,
       unit: t.unit === "times" ? "times" : "day",
       perDay: Math.max(1, Number(t.perDay) || 1),
       dayCount: t.dayCount || 0,
@@ -757,6 +759,7 @@
   function renderSection(section) {
     renderStats(section);
     renderList(section);
+    if (section === "study") renderDailyFocus();
     if (section === "study") {
       if (!studyCheckinState.year) initStudyCheckinPanel();
       else renderStudyCheckinGrid();
@@ -764,6 +767,38 @@
       if (!SECT_CAL[section].state.year) initSectCal(section);
       else renderSectCalGrid(section);
     }
+  }
+
+  function renderDailyFocus() {
+    var host = document.getElementById("dailyFocus");
+    if (!host) return;
+    var today = isoDay(new Date());
+    var active = getTasks("study").filter(function (t) {
+      var tt = norm(t);
+      return tt.done < tt.days && taskCoversToday(t) && !isDoneToday(tt);
+    });
+    var chosen = active.filter(function (t) { return t.endDate && t.endDate < today; })[0]
+      || active.filter(function (t) { return t.endDate === today; })[0]
+      || active[0];
+    host.innerHTML = "";
+    if (!chosen) {
+      host.classList.add("is-empty");
+      host.appendChild(el("h2", "daily-focus-title", "今天先做什么？"));
+      host.appendChild(el("p", "daily-focus-copy", "今天没有还没开始的学习任务。"));
+      return;
+    }
+    host.classList.remove("is-empty");
+    var tt = norm(chosen);
+    host.appendChild(el("span", "daily-focus-kicker", "今天先做"));
+    var title = el("h2", "daily-focus-title", tt.title);
+    title.id = "dailyFocusTitle";
+    host.appendChild(title);
+    if (tt.firstStep) host.appendChild(el("p", "daily-focus-copy", "第一步：" + tt.firstStep));
+    if (tt.minutes > 0) host.appendChild(el("p", "daily-focus-duration", "建议 " + tt.minutes + " 分钟"));
+    var button = el("button", "daily-focus-start", startButtonLabel(tt, "study", !!timers[tt.id]));
+    button.type = "button";
+    button.dataset.start = tt.id;
+    host.appendChild(button);
   }
 
   /* 同步「我的任务」右侧眼睛按钮的图标与激活态 */
@@ -1073,6 +1108,21 @@
     if (!tm) return;
     if (kicker) kicker.textContent = tm.mode === "countdown" ? "倒计时" : "正向计时";
     if (title) title.textContent = tm.title;
+    var firstStep = document.getElementById("timerFirstStep");
+    var task = null;
+    if (currentTimerId) {
+      var taskList = getTasks(tm.section);
+      task = taskList.filter(function (item) { return item.id === currentTimerId; })[0];
+    }
+    var stepText = task ? norm(task).firstStep : "";
+    if (firstStep) {
+      firstStep.textContent = stepText ? "第一步：" + stepText : "";
+      firstStep.hidden = !stepText;
+    }
+    var feedback = document.getElementById("timerFeedback");
+    var feedbackElapsed = document.getElementById("timerFeedbackElapsed");
+    if (feedback) feedback.hidden = true;
+    if (timerCard) timerCard.classList.remove("is-feedback");
     if (clock) clock.textContent = fmtClock(timerDisplay(tm));
     if (timerCard) timerCard.classList.toggle("is-paused", tm.state === "paused");
     if (toggleBtn) toggleBtn.textContent = tm.state === "running" ? "暂停" : "继续";
@@ -1193,8 +1243,57 @@
         { duration: 380, easing: "cubic-bezier(0.22,1,0.36,1)" }
       );
     }
+    var elapsedMinutes = Math.max(1, Math.round(timerElapsed(tm) / 60));
     advance(tm.section, id);
-    if (timers[id]) stopTimer(id);
+    stopTimer(id);
+    showTimerFeedback(tm, elapsedMinutes);
+  }
+
+  function showTimerFeedback(tm, elapsedMinutes) {
+    if (!timerModalEl) return;
+    currentTimerId = null;
+    var feedback = document.getElementById("timerFeedback");
+    var elapsed = document.getElementById("timerFeedbackElapsed");
+    var actions = timerModalEl.querySelector(".timer-actions");
+    if (elapsed) elapsed.textContent = "实际专注约 " + elapsedMinutes + " 分钟";
+    if (feedback) feedback.hidden = false;
+    if (actions) actions.hidden = true;
+    var card = timerModalEl.querySelector(".timer-card");
+    if (card) card.classList.add("is-feedback");
+    openTimerModal();
+    var first = feedback && feedback.querySelector("[data-timer-feedback]");
+    if (first) first.focus();
+    timerModalEl.__feedbackTaskId = tm.id;
+    timerModalEl.__feedbackSection = tm.section;
+    timerModalEl.__feedbackMinutes = elapsedMinutes;
+  }
+
+  function closeTimerFeedback() {
+    if (!timerModalEl) return;
+    var feedback = document.getElementById("timerFeedback");
+    var actions = timerModalEl.querySelector(".timer-actions");
+    if (feedback) feedback.hidden = true;
+    if (actions) actions.hidden = false;
+    var card = timerModalEl.querySelector(".timer-card");
+    if (card) card.classList.remove("is-feedback");
+    timerModalEl.__feedbackTaskId = "";
+    closeTimerModal();
+  }
+
+  function saveTimerFeedback(rating) {
+    if (!timerModalEl) return;
+    var section = timerModalEl.__feedbackSection;
+    var id = timerModalEl.__feedbackTaskId;
+    var arr = tasksCache[section] || [];
+    var task = arr.filter(function (item) { return item.id === id; })[0];
+    if (task && ["easy", "right", "hard"].indexOf(rating) >= 0) {
+      task.durationFeedback = { minutes: timerModalEl.__feedbackMinutes, rating: rating, at: Date.now() };
+      if (rating === "easy") task.minutes = clamp(Math.round(timerModalEl.__feedbackMinutes * 0.85), 1, 1440);
+      else if (rating === "hard") task.minutes = clamp(Math.round(timerModalEl.__feedbackMinutes * 1.15), 1, 1440);
+      setTasks(section, arr);
+      renderSection(section);
+    }
+    closeTimerFeedback();
   }
 
   function bindTimerModal() {
@@ -1202,6 +1301,9 @@
     if (!timerModalEl) return;
 
     timerModalEl.addEventListener("click", function (e) {
+      var feedbackChoice = e.target.closest("[data-timer-feedback]");
+      if (feedbackChoice) { saveTimerFeedback(feedbackChoice.getAttribute("data-timer-feedback")); return; }
+      if (e.target.closest("[data-timer-feedback-skip]")) { closeTimerFeedback(); return; }
       var closeHit = e.target.closest("[data-timer-close]");
       if (closeHit) {
         e.preventDefault();
@@ -1910,6 +2012,8 @@
     if (titleInput) titleInput.value = "";
     var urlInput = modal.querySelector('input[name="url"]');
     if (urlInput) urlInput.value = "";
+    var firstStepInput = modal.querySelector('textarea[name="firstStep"]');
+    if (firstStepInput) firstStepInput.value = "";
     var minutesInput = modal.querySelector('input[name="minutes"]');
     if (minutesInput) minutesInput.value = "30";
     modal.hidden = false;
@@ -1950,6 +2054,8 @@
     if (titleInput) titleInput.value = tt.title;
     var urlInput = modal.querySelector('input[name="url"]');
     if (urlInput) urlInput.value = tt.url;
+    var firstStepInput = modal.querySelector('textarea[name="firstStep"]');
+    if (firstStepInput) firstStepInput.value = tt.firstStep;
     var daysInput = modal.querySelector('input[name="days"]');
     if (daysInput) daysInput.value = tt.days;
     var minutesInput = modal.querySelector('input[name="minutes"]');
@@ -2085,6 +2191,8 @@
         var days = form.querySelector('input[name="days"]');
         var minutes = form.querySelector('input[name="minutes"]');
         var urlInput = form.querySelector('input[name="url"]');
+        var firstStepInput = form.querySelector('textarea[name="firstStep"]');
+        var firstStep = String(firstStepInput && firstStepInput.value || "").trim().slice(0, 160);
         var startInput = form.querySelector('input[name="startDate"]');
         var endInput = form.querySelector('input[name="endDate"]');
         var startDate = startInput ? startInput.value : "";
@@ -2133,6 +2241,7 @@
           for (var k = 0; k < arr.length; k++) if (arr[k].id === editingId) { target = arr[k]; break; }
           if (target) {
             target.title = title.value.trim();
+            target.firstStep = firstStep;
             target.url = url;
             target.days = clamp(parseInt(days.value, 10) || 21, 1, 9999);
             target.minutes = timed ? clamp(minutesVal, 1, 1440) : 0;
@@ -2153,6 +2262,7 @@
           arr.push({
             id: uid(),
             title: title.value.trim(),
+            firstStep: firstStep,
             url: url,
             days: clamp(parseInt(days.value, 10) || 21, 1, 9999),
             minutes: timed ? clamp(minutesVal, 1, 1440) : 0,
@@ -2175,6 +2285,7 @@
         editingId = null;
         editingSection = null;
         title.value = "";
+        if (firstStepInput) firstStepInput.value = "";
         if (urlInput) urlInput.value = "";
         days.value = section === "reading" ? "120" : "21";
         minutes.value = "30";
@@ -6358,6 +6469,13 @@
     card.appendChild(main);
 
     var side = el("div", "todo-card-side");
+    if (!t.done && t.date && t.date <= isoDay(new Date())) {
+      var rescheduleBtn = el("button", "todo-reschedule-btn", "挪到明天");
+      rescheduleBtn.type = "button";
+      rescheduleBtn.dataset.todoReschedule = t.id;
+      rescheduleBtn.setAttribute("aria-label", "将待办「" + t.title + "」挪到明天");
+      side.appendChild(rescheduleBtn);
+    }
     if (t.subtasks.length) {
       // 子待办：右侧「数量 + 箭头」控制展开/收起，展开后左对齐到标题下方
       var subsOpen = todoSubtaskOpen[t.id] !== false;
@@ -6740,6 +6858,7 @@
       });
     });
     $("#todoList").addEventListener("click", function (e) {
+      var reschedule = e.target.closest("[data-todo-reschedule]");
       var toggle = e.target.closest("[data-todo-toggle]");
       var edit = e.target.closest("[data-todo-edit]");
       var subToggle = e.target.closest("[data-todo-subtask-toggle]");
@@ -6752,7 +6871,24 @@
           toggle = cardBox.querySelector("[data-todo-toggle]");
         }
       }
-      if (toggle) {
+      if (reschedule) {
+        var rescheduleId = reschedule.getAttribute("data-todo-reschedule");
+        var rescheduleTarget = todosCache.filter(function (t) { return t.id === rescheduleId; })[0];
+        if (!rescheduleTarget || rescheduleTarget.done) return;
+        reschedule.disabled = true;
+        apiJson("/api/todos/" + encodeURIComponent(rescheduleId), {
+          method: "PUT", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ date: isoDayAdd(isoDay(new Date()), 1) })
+        }).then(function (data) {
+          var saved = normalizeTodo(data.todo);
+          todosCache = todosCache.map(function (t) { return t.id === rescheduleId ? saved : t; });
+          renderTodos();
+          showTodoNotice("已挪到明天");
+        }).catch(function (err) {
+          reschedule.disabled = false;
+          showTodoNotice((err && err.message) || "调整日期失败");
+        });
+      } else if (toggle) {
         var id = toggle.getAttribute("data-todo-toggle");
         var target = todosCache.filter(function (t) { return t.id === id; })[0];
         if (!target) return;

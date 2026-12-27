@@ -105,6 +105,7 @@
           </header>
           <div class="view-body">
             <div class="study-main">
+              <section class="daily-focus" id="dailyFocus" aria-labelledby="dailyFocusTitle"></section>
               <div class="stats" data-stats="study"></div>
 
               <div class="group-head">
@@ -780,6 +781,9 @@
           <label class="sheet-field">
             <input class="sheet-field-input" name="title" type="text" placeholder="任务名称" required />
           </label>
+          <label class="sheet-field">
+            <textarea class="sheet-field-input task-first-step-input" name="firstStep" rows="2" maxlength="160" placeholder="第一步（选填，例如：打开课本，读第 1 节）"></textarea>
+          </label>
           <label class="sheet-field is-hidden" id="urlField">
             <input class="sheet-field-input" name="url" type="text" inputmode="url" placeholder="网课网址（选填）" />
           </label>
@@ -1056,7 +1060,18 @@
       </button>
       <div class="timer-kicker" id="timerKicker">倒计时</div>
       <h2 class="timer-title" id="timerTitle">任务名称</h2>
+      <p class="timer-first-step" id="timerFirstStep" hidden></p>
       <div class="timer-clock" id="timerClock">30:00</div>
+      <section class="timer-feedback" id="timerFeedback" aria-labelledby="timerFeedbackTitle" hidden>
+        <h3 id="timerFeedbackTitle">这次学习感觉如何？</h3>
+        <p id="timerFeedbackElapsed"></p>
+        <div class="timer-feedback-options" role="group" aria-label="选择这次学习的感受">
+          <button type="button" data-timer-feedback="easy">轻松</button>
+          <button type="button" data-timer-feedback="right">刚好</button>
+          <button type="button" data-timer-feedback="hard">有点难</button>
+        </div>
+        <button class="timer-feedback-skip" type="button" data-timer-feedback-skip>跳过</button>
+      </section>
       <div class="timer-actions">
         <button class="btn-timer-cancel" type="button" data-timer-close="1">结束</button>
         <button class="btn-timer-toggle" id="timerToggleBtn" type="button">暂停</button>
