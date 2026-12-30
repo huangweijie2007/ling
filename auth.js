@@ -108,8 +108,10 @@
     var confirm = authForm.elements.confirmPassword.value;
 
     if (!username) return showError(authError, "请输入用户名");
-    if (password.length < 6) return showError(authError, "密码至少 6 位");
+    if (!password) return showError(authError, "请输入密码");
     if (mode === "register") {
+      if (password.length < 8 || password.length > 64) return showError(authError, "密码需为 8 到 64 位");
+      if (/^\d+$/.test(password)) return showError(authError, "密码不能全是数字");
       if (username.length < 3) return showError(authError, "用户名至少 3 位");
       if (password !== confirm) return showError(authError, "两次输入的密码不一致");
     }
