@@ -661,10 +661,11 @@
     return todayEligibleTasks(section).filter(function (t) { return isDoneToday(t); }).length;
   }
 
-  /* 单条任务的今日完成比例：次数型按「已完成次数 / 总次数」实时计算，
-     其余任务仍按今天是否已打卡记 0 / 1 */
+  /* 每日配额按今天已完成的次数计算，满额后才累计一天。 */
   function todayTaskRatio(t) {
     var tt = norm(t);
+    var quota = dayQuota(tt);
+    if (quota) return clamp(todayQuotaCount(tt) / quota, 0, 1);
     if (tt.unit === "times") return tt.days > 0 ? clamp(tt.done / tt.days, 0, 1) : 0;
     return isDoneToday(t) ? 1 : 0;
   }
@@ -1392,7 +1393,8 @@
       || (quitFailModal && !quitFailModal.hidden)
       || (quitDoneModal && !quitDoneModal.hidden)
       || (datePickerModal && !datePickerModal.hidden)
-      || (todoModal && !todoModal.hidden);
+      || (todoModal && !todoModal.hidden)
+      || !document.getElementById("passwordModal").hidden;
     document.body.classList.toggle("modal-open", anyOpen);
   }
 
@@ -1850,19 +1852,6 @@
   var editingSection = null;
   var addTargetSection = "study";
 
-  function syncSectPick() {
-    $all("#sectField .sect-opt").forEach(function (b) {
-      var on = b.getAttribute("data-sect") === addTargetSection;
-      b.classList.toggle("is-active", on);
-      b.setAttribute("aria-checked", on ? "true" : "false");
-    });
-  }
-
-  function setSectPickVisible(show) {
-    var box = document.getElementById("sectField");
-    if (box) box.classList.toggle("is-hidden", !show);
-  }
-
   function syncUnitPick() {
     $all("#daysUnitPick .sheet-unit-opt").forEach(function (b) {
       var on = b.getAttribute("data-unit") === (modalUnit === "times" ? "times" : "day");
@@ -2264,6 +2253,12 @@
     var noTimer = modalMode === "none";
     var modeField = document.getElementById("modeField");
     if (modeField) modeField.classList.toggle("is-hidden", !(section === "study" && timerMode));
+    var hint = document.getElementById("taskModeHint");
+    if (hint) {
+      hint.textContent = noTimer
+        ? "每次点击完成记录 1 次，达到每日目标后累计 1 天。"
+        : "完成一次计时后记录 1 次，达到每日目标后累计 1 天。";
+    }
     var minutesField = document.getElementById("minutesField");
     if (minutesField) minutesField.classList.toggle("is-hidden", !(section === "study" && timerMode) || noTimer);
     var minutesLabel = document.getElementById("minutesLabel");
@@ -2307,13 +2302,11 @@
     if (!modal) return;
     editingId = null;
     editingSection = null;
-    modalMode = "countup";
+    modalMode = "none";
     modalUnit = "day";
-    setModalMode("countup");
+    setModalMode("none");
     // 在非任务板块里新建时，默认归到学习，可手动切换
     addTargetSection = (SECTIONS[current] && SECTIONS[current].tasks) ? current : "study";
-    setSectPickVisible(true);
-    syncSectPick();
     var newPerDayInput = modal.querySelector('input[name="perDay"]');
     if (newPerDayInput) newPerDayInput.value = "1";
     setModalFieldsFor(addTargetSection);
@@ -2354,7 +2347,6 @@
     editingId = id;
     editingSection = section;
     addTargetSection = section;
-    setSectPickVisible(false);
     modalMode = tt.mode === "countdown" ? "countdown" : (tt.mode === "none" ? "none" : "countup");
     modalUnit = tt.unit === "times" ? "times" : "day";
     var editPerDayInput = modal.querySelector('input[name="perDay"]');
@@ -2471,12 +2463,6 @@
         });
         // 切换到「不计时」时隐藏并取消时长必填，切回计时恢复显示
         setModalFieldsFor(editingSection || addTargetSection, { keepValues: true });
-      }
-      var sect = e.target.closest(".sect-opt");
-      if (sect) {
-        addTargetSection = sect.getAttribute("data-sect");
-        syncSectPick();
-        setModalFieldsFor(addTargetSection, { keepValues: true });
       }
     });
 
@@ -2760,9 +2746,9 @@
       if (sameItem) { moveIndicator(sameItem); ripple(sameItem, ev); }
       return;
     }
-    if (name === "settings" && SECTIONS[current]) settingsReturnSection = current;
+    if (name === "settings" && (SECTIONS[current] || current === "account")) settingsReturnSection = current;
     if (name === "account") {
-      if (current !== "account") accountReturnView = current;
+      if (current !== "account" && current !== "settings") accountReturnView = current;
       loadAccountStats();
     }
     if (name === "settings") setSettingsPanel(null);
@@ -2827,6 +2813,10 @@
       });
     });
     var settingsBtn = document.getElementById("settingsBtn");
+    var settingsBack = document.getElementById("settingsBack");
+    if (settingsBack) settingsBack.addEventListener("click", function () {
+      switchSection(settingsReturnSection);
+    });
     if (settingsBtn) {
       settingsBtn.addEventListener("click", function (e) {
         switchSection(current === "settings" ? settingsReturnSection : "settings", e);
@@ -3712,7 +3702,7 @@
   }
 
   /* ---------- 设置：导航顺序 / 背景（按账号保存） ---------- */
-  var settingsState = { theme: "dark", bgDark: "dark-swallower", bgLight: "light-sky" };
+  var settingsState = { theme: "dark", borderEffect: "orbit", borderEnabled: true, bgDark: "dark-swallower", bgLight: "light-sky" };
 
   function normalizeNavList(list) {
     var out = [];
@@ -3756,8 +3746,8 @@
     settingsState.navOrder = navOrder.slice();
     settingsState.navHidden = navHidden.slice();
     var bgId = currentBgId();
-    if (bgId && theme === "light") settingsState.bgLight = bgId;
-    if (bgId && theme === "dark") settingsState.bgDark = bgId;
+    if (bgId && themeTone() === "light") settingsState.bgLight = bgId;
+    if (bgId && themeTone() === "dark") settingsState.bgDark = bgId;
     clearTimeout(settingsSyncTimer);
     settingsSyncTimer = setTimeout(function () {
       apiJson("/api/settings", {
@@ -3785,7 +3775,9 @@
         ensureNavComplete();
         customBg = s.customBg || "";
         settingsState = {
-          theme: s.theme === "light" ? "light" : "dark",
+          theme: validTheme(s.theme),
+          borderEffect: s.borderEffect || "orbit",
+          borderEnabled: s.borderEnabled !== false,
           bgDark: s.bgDark || "dark-swallower",
           bgLight: s.bgLight || "light-sky"
         };
@@ -3841,10 +3833,13 @@
     if (bgNow) {
       var pool = currentPicks();
       var pick = pool.filter(function (item) { return item.id === currentBgId(); })[0];
-      bgNow.textContent = (theme === "light" ? "亮调" : "暗调") + (pick ? " · " + pick.name : "");
+      bgNow.textContent = (themeTone() === "light" ? "亮调" : "暗调") + (pick ? " · " + pick.name : "");
     }
+    document.getElementById("settingsThemeNow").textContent = palettes[theme].name;
     $all("[data-theme-set]").forEach(function (btn) {
-      btn.classList.toggle("is-active", btn.getAttribute("data-theme-set") === theme);
+      var active = btn.dataset.themeSet === theme;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
     });
   }
 
@@ -3965,13 +3960,12 @@
     if (!cfg) return "默认 · 豆包";
     if (cfg.configured) {
       var model = cfg.model || (cfg.effective && cfg.effective.model) || "";
-      if (!model) return "已配置";
-      return model.length > 16 ? model.slice(0, 15) + "…" : model;
+      return model || "已配置";
     }
     if (cfg.source === "doubao") return "默认 · 豆包";
     var current = cfg.effective && cfg.effective.model;
     if (!current) return "未配置";
-    return current.length > 16 ? "默认 · " + current.slice(0, 13) + "…" : "默认 · " + current;
+    return "默认 · " + current;
   }
 
   function renderAiSummary() {
@@ -4120,6 +4114,8 @@
     var aiPanel = document.getElementById("settingsAiPanel");
     if (!menu || !navPanel || !bgPanel) return;
     menu.hidden = !!name;
+    document.getElementById("settingsBorderPanel").hidden = name !== "border";
+    document.getElementById("settingsThemePanel").hidden = name !== "theme";
     navPanel.hidden = name !== "nav";
     bgPanel.hidden = name !== "bg";
     if (aiPanel) aiPanel.hidden = name !== "ai";
@@ -4656,19 +4652,27 @@
     document.addEventListener("pointermove", onNavDragMove, { passive: false });
     document.addEventListener("pointerup", endNavDrag);
     document.addEventListener("pointercancel", endNavDrag);
-    $all("[data-theme-set]").forEach(function (btn) {
+    window.LingBorders.init(settingsState.borderEffect, function (id) {
+      settingsState.borderEffect = id;
+      saveUserSettings();
+    }, settingsState.borderEnabled, function (enabled) {
+      settingsState.borderEnabled = enabled;
+      saveUserSettings();
+    });
+    var choices = document.getElementById("themeChoices");
+    Object.keys(palettes).forEach(function (id) {
+      var btn = el("button", "palette-card");
+      btn.type = "button";
+      btn.dataset.themeSet = id;
+      var preview = el("span", "palette-preview");
+      preview.setAttribute("aria-hidden", "true");
+      btn.append(preview, document.createTextNode(palettes[id].name));
       btn.addEventListener("click", function () {
-        var next = btn.getAttribute("data-theme-set") === "light" ? "light" : "dark";
-        if (next === theme) return;
-        setTheme(next, true);
-        var picks = currentPicks();
-        var saved = savedBgFor(next);
-        var def = picks.filter(function (item) { return item.id === (next === "light" ? "light-sky" : "dark-swallower"); })[0] || picks[0];
-        var pick = picks.filter(function (item) { return item.id === saved; })[0] || def;
-        applyBackground(pick.id, false);
-        renderSettingsSummaries();
+        if (id === theme) return;
+        setTheme(id, true);
         saveUserSettings();
       });
+      choices.appendChild(btn);
     });
     renderNavOrder();
     renderSettingsSummaries();
@@ -5307,7 +5311,17 @@
   var THEME_KEY = "ridebook.theme";
   var CUSTOM_BG_KEY = "ridebook.background.custom";
   var CUSTOM_BG_ID = "custom";
+  var palettes = {
+    dark:   { name: "暗色", tone: "dark" },
+    light:  { name: "亮色", tone: "light" },
+    grove:  { name: "林间苔影", tone: "dark" },
+    dusk:   { name: "暮紫星云", tone: "dark" },
+    linen:  { name: "琥珀手札", tone: "light" },
+    harbor: { name: "海盐蓝调", tone: "light" }
+  };
   var theme = "dark";
+  function themeTone() { return palettes[theme].tone; }
+  function validTheme(id) { return Object.hasOwn(palettes, id) ? id : "dark"; }
   var customBg = "";
   try { customBg = localStorage.getItem(CUSTOM_BG_KEY) || ""; } catch (err) {}
 
@@ -5366,13 +5380,13 @@
 
   function customBgPick() {
     return {
-      id: CUSTOM_BG_ID, theme: theme, name: "我的背景", desc: "自定义 · 已保存到账号",
+      id: CUSTOM_BG_ID, theme: themeTone(), name: "我的背景", desc: "自定义 · 已保存到账号",
       thumb: customBg, src: customBg, words: []
     };
   }
 
   function currentPicks() {
-    var picks = BACKGROUNDS.filter(function (item) { return item.theme === theme; });
+    var picks = BACKGROUNDS.filter(function (item) { return item.theme === themeTone(); });
     if (customBg) picks.push(customBgPick());
     return picks;
   }
@@ -5565,58 +5579,30 @@
     }
   }
 
-  /* ---------- 主题：暗 / 亮 ---------- */
   function setTheme(next, persist) {
-    theme = next;
-    document.body.setAttribute("data-theme", next);
-    var btn = document.getElementById("themeToggle");
-    if (btn) {
-      btn.classList.toggle("is-light", next === "light");
-      btn.setAttribute("aria-pressed", next === "light" ? "true" : "false");
-      var tip = next === "light" ? "切换到暗色主题" : "切换到亮色主题";
-      btn.setAttribute("aria-label", tip);
-      btn.setAttribute("title", tip);
-    }
-    var title = document.getElementById("bgGroupTitle");
-    if (title) title.textContent = "背景 · " + (next === "light" ? "亮调" : "暗调");
+    theme = validTheme(next);
+    var tone = themeTone();
+    document.body.dataset.theme = tone;
+    document.body.dataset.palette = theme;
+    document.getElementById("bgGroupTitle").textContent = "背景 · " + (tone === "light" ? "亮调" : "暗调");
+    var saved = tone === "light" ? settingsState.bgLight : settingsState.bgDark;
+    try {
+      if (!settingsLoaded) saved = localStorage.getItem(tone === "light" ? BG_KEY_LIGHT : BG_KEY);
+      if (persist) localStorage.setItem(THEME_KEY, theme);
+    } catch (err) {}
     buildBgCards();
-    if (persist !== false) {
-      try { localStorage.setItem(THEME_KEY, next); } catch (err) {}
-    }
-  }
-
-  function savedBgFor(t) {
-    var key = t === "light" ? BG_KEY_LIGHT : BG_KEY;
-    try { return localStorage.getItem(key); } catch (err) { return null; }
-  }
-
-  function switchTheme() {
-    var next = theme === "light" ? "dark" : "light";
-    setTheme(next, true);
     var picks = currentPicks();
-    var saved = savedBgFor(next);
-    var def = picks.filter(function (item) { return item.id === (next === "light" ? "light-sky" : "dark-swallower"); })[0] || picks[0];
-    var pick = picks.filter(function (item) { return item.id === saved; })[0] || def;
+    var pick = picks.find(function (item) { return item.id === saved; }) || picks[0];
     applyBackground(pick.id, false);
     renderSettingsSummaries();
-    saveUserSettings();
-  }
-
-  function initThemeToggle() {
-    var btn = document.getElementById("themeToggle");
-    if (btn) btn.addEventListener("click", switchTheme);
   }
 
   function initBackgrounds() {
-    var savedTheme = null;
-    try { savedTheme = localStorage.getItem(THEME_KEY); } catch (err) {}
-    var t = savedTheme === "light" ? "light" : "dark";
-    setTheme(t, false);
-    var saved = savedBgFor(t);
-    var picks = currentPicks();
-    var def = picks.filter(function (item) { return item.id === (t === "light" ? "light-sky" : "dark-swallower"); })[0] || picks[0];
-    var pick = picks.filter(function (item) { return item.id === saved; })[0] || def;
-    applyBackground(pick.id, false);
+    var saved = settingsState.theme;
+    if (!settingsLoaded) {
+      try { saved = localStorage.getItem(THEME_KEY); } catch (err) {}
+    }
+    setTheme(saved, false);
   }
 
   /* ---------- 通用确认弹窗 ---------- */
@@ -6834,6 +6820,29 @@
     var msg = document.getElementById("passwordMsg");
     var submit = document.getElementById("passwordSubmit");
 
+    var modal = document.getElementById("passwordModal");
+    var opener = document.getElementById("openPassword");
+    function closePassword() {
+      modal.classList.remove("is-open");
+      modal.hidden = true;
+      form.reset();
+      msg.hidden = true;
+      syncModalOpen();
+      opener.focus();
+    }
+    opener.addEventListener("click", function () {
+      modal.hidden = false;
+      modal.classList.add("is-open");
+      syncModalOpen();
+      document.getElementById("pwdOld").focus();
+    });
+    modal.querySelectorAll("[data-password-close]").forEach(function (el) {
+      el.addEventListener("click", closePassword);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !modal.hidden) closePassword();
+    });
+
     function show(text, isOk) {
       if (!msg) return;
       msg.textContent = text || "";
@@ -7621,7 +7630,6 @@
     bindEyeToggles();
     initTaskSorting();
     initBackgrounds();
-    initThemeToggle();
     bindConfirm();
     bindSessionRename();
     initAssistant();

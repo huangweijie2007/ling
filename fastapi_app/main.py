@@ -51,6 +51,7 @@ from .core.logic import (
     STATIC_EXT,
     TASK_ACTIONS,
     THEMES,
+    BORDER_EFFECTS,
     UPLOAD_DIR,
     USERNAME_RE,
     ai_complete,
@@ -109,7 +110,7 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="凌时 FastAPI", version="1.0.0", docs_url=None, redoc_url=None,
+app = FastAPI(title="凌时 FastAPI", version="2.2.0", docs_url=None, redoc_url=None,
               openapi_url=None, lifespan=lifespan)
 
 # 与 Flask after_request 等价：文本响应 ≥700 字节做 gzip（level 6）。
@@ -464,7 +465,7 @@ async def api_settings_get(request: Request):
         with conn.cursor() as cur:
             ensure_user_settings(cur, uid)
             cur.execute(
-                "SELECT nav_order, nav_hidden, theme, bg_dark, bg_light, custom_bg FROM user_settings WHERE user_id = %s LIMIT 1",
+                "SELECT nav_order, nav_hidden, theme, border_effect, border_enabled, bg_dark, bg_light, custom_bg FROM user_settings WHERE user_id = %s LIMIT 1",
                 (uid,),
             )
             row = cur.fetchone()
@@ -502,6 +503,15 @@ async def api_settings_put(request: Request):
         if value not in THEMES:
             return fail(400, "主题只能是 dark 或 light")
         updates["theme"] = value
+    if "borderEnabled" in body:
+        if not isinstance(body["borderEnabled"], bool):
+            return fail(400, "边框开关格式不正确")
+        updates["border_enabled"] = int(body["borderEnabled"])
+    if "borderEffect" in body:
+        effect = str(body["borderEffect"])
+        if effect not in BORDER_EFFECTS:
+            return fail(400, "未知的边框动效")
+        updates["border_effect"] = effect
     if "bgDark" in body:
         value = str(body.get("bgDark"))
         if value not in DARK_BGS:
@@ -542,7 +552,7 @@ async def api_settings_put(request: Request):
                     tuple(updates.values()) + (uid,),
                 )
             cur.execute(
-                "SELECT nav_order, nav_hidden, theme, bg_dark, bg_light, custom_bg FROM user_settings WHERE user_id = %s LIMIT 1",
+                "SELECT nav_order, nav_hidden, theme, border_effect, border_enabled, bg_dark, bg_light, custom_bg FROM user_settings WHERE user_id = %s LIMIT 1",
                 (uid,),
             )
             row = cur.fetchone()
@@ -1581,7 +1591,7 @@ async def api_assistant_exec(request: Request):
                     settings_changed = True
                     done.append({
                         "type": kind,
-                        "text": "已切换到{}主题".format("亮色" if action["theme"] == "light" else "暗色"),
+                        "text": "已切换到{}主题".format(THEMES[action["theme"]]),
                     })
                     client.append({"type": "theme", "theme": action["theme"]})
                 elif kind == "set_background":
@@ -2158,7 +2168,7 @@ async def static_file(path: str, request: Request):
         etag = '"' + hashlib.sha1(data).hexdigest() + '"'
         headers = {
             "ETag": etag,
-            "Cache-Control": "public, max-age=300",
+            "Cache-Control": "no-cache",
             "Content-Type": ("text/css; charset=utf-8" if suffix == ".css"
                             else "application/javascript; charset=utf-8"),
         }

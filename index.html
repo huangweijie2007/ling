@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="style.css?v=20261222a" />
+  <link rel="stylesheet" href="style.css?v=2.2.0" />
 </head>
 <body data-section="study">
   <div class="atmosphere" aria-hidden="true">
@@ -357,8 +357,12 @@
 
         <section class="view" data-view="settings">
           <header class="view-header">
+            <button class="settings-back settings-page-back" id="settingsBack" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+              返回
+            </button>
             <h1 class="view-title">设置</h1>
-            <p class="view-sub">导航顺序与背景会跟随账号保存，换设备登录也能保持。</p>
+            <p class="view-sub">导航顺序、主题与背景会跟随账号保存，换设备登录也能保持。</p>
           </header>
           <div class="view-body">
             <div class="settings-menu" id="settingsMenu">
@@ -375,13 +379,39 @@
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
                 </span>
               </button>
+              <button class="settings-row" type="button" data-settings-open="theme">
+                <span class="settings-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16Z" fill="currentColor"/></svg>
+                </span>
+                <span class="settings-text">
+                  <span class="settings-name">主题</span>
+                  <span class="settings-desc">选择界面配色与风格</span>
+                </span>
+                <span class="settings-now" id="settingsThemeNow">暗色</span>
+                <span class="settings-arrow" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                </span>
+              </button>
+              <button class="settings-row" type="button" data-settings-open="border">
+                <span class="settings-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="8" cy="5" r="2" fill="currentColor"/><circle cx="16" cy="19" r="2" fill="currentColor"/></svg>
+                </span>
+                <span class="settings-text">
+                  <span class="settings-name">方框流动效果</span>
+                  <span class="settings-desc">预览并选择选中项的边框动效</span>
+                </span>
+                <span class="settings-now" id="settingsBorderNow">双点环绕</span>
+                <span class="settings-arrow" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+                </span>
+              </button>
               <button class="settings-row" type="button" data-settings-open="bg">
                 <span class="settings-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="m21 15-5-5L5 21"/></svg>
                 </span>
                 <span class="settings-text">
                   <span class="settings-name">背景</span>
-                  <span class="settings-desc">亮暗模式与页面背景</span>
+                  <span class="settings-desc">选择壁纸或上传自己的图片</span>
                 </span>
                 <span class="settings-now" id="settingsBgNow">暗调</span>
                 <span class="settings-arrow" aria-hidden="true">
@@ -415,15 +445,34 @@
               <div class="nav-order" id="navOrderList"></div>
             </div>
 
+            <div class="settings-panel" id="settingsThemePanel" hidden>
+              <button class="settings-back" type="button" data-settings-back>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                返回设置
+              </button>
+              <div class="group-head"><span class="group-title">主题</span></div>
+              <div class="palette-grid" id="themeChoices" role="group" aria-label="界面主题"></div>
+            </div>
+
+            <div class="settings-panel" id="settingsBorderPanel" hidden>
+              <button class="settings-back" type="button" data-settings-back>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                返回设置
+              </button>
+              <div class="group-head">
+                <span class="group-title">方框流动效果</span>
+                <label class="border-toggle">开启效果
+                  <input type="checkbox" id="borderEnabled" role="switch" checked />
+                </label>
+              </div>
+              <div class="border-grid" id="borderChoices" role="group" aria-label="选中项边框动效"></div>
+            </div>
+
             <div class="settings-panel" id="settingsBgPanel" hidden>
               <button class="settings-back" type="button" data-settings-back>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
                 返回设置
               </button>
-              <div class="theme-switch" role="group" aria-label="主题">
-                <button type="button" data-theme-set="dark">暗</button>
-                <button type="button" data-theme-set="light">亮</button>
-              </div>
               <div class="bg-upload">
                 <span class="bg-upload-copy">
                   <span class="bg-upload-title">自定义背景</span>
@@ -497,7 +546,6 @@
             <div class="account-header-main">
               <span class="kicker">账号</span>
               <h1 class="view-title">我的账号</h1>
-              <p class="view-sub">累计天数与征程进度会跟随这个账号一起保存。</p>
             </div>
             <button class="account-settings-fab" id="settingsBtn" type="button" aria-label="设置" title="设置">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
@@ -511,87 +559,18 @@
               </span>
               <div class="account-identity-meta">
                 <strong id="accountUsername">未登录</strong>
-                <span>头像会显示在侧栏左下角</span>
               </div>
               <div class="account-identity-actions">
                 <input type="file" id="avatarInput" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
                 <button class="btn-ghost account-upload" id="avatarPickBtn" type="button">上传新头像</button>
+                <button class="btn-ghost" id="openPassword" type="button" aria-haspopup="dialog">修改密码</button>
                 <button class="btn-ghost account-logout" id="logoutBtn" type="button">退出登录</button>
               </div>
             </div>
             <p class="auth-error" id="avatarError" role="alert" hidden></p>
 
             <div class="inline-status" id="accountStatsStatus" role="status" aria-live="polite" hidden></div>
-            <div class="stats account-stats">
-              <button class="stat stat-action" type="button" data-checkin="study" aria-haspopup="dialog" aria-label="查看学习打卡日历">
-                <span class="stat-label">累计学习</span>
-                <span class="stat-value"><span id="acctStudyDays">0</span><span class="unit">天</span></span>
-                <span class="stat-delta">有学习打卡的天数</span>
-                <span class="stat-cal" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
-                </span>
-              </button>
-              <button class="stat stat-action" type="button" data-checkin="exercise" aria-haspopup="dialog" aria-label="查看锻炼打卡日历">
-                <span class="stat-label">累计锻炼</span>
-                <span class="stat-value"><span id="acctExerciseDays">0</span><span class="unit">天</span></span>
-                <span class="stat-delta">有训练记录的天数</span>
-                <span class="stat-cal" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
-                </span>
-              </button>
-              <button class="stat stat-action" type="button" data-checkin="study" aria-haspopup="dialog" aria-label="查看学习打卡日历">
-                <span class="stat-label">连续学习</span>
-                <span class="stat-value"><span id="acctStudyStreak">0</span><span class="unit">天</span></span>
-                <span class="stat-delta">每天完成学习任务才累计</span>
-                <span class="stat-cal" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
-                </span>
-              </button>
-              <button class="stat stat-action" type="button" data-checkin="exercise" aria-haspopup="dialog" aria-label="查看锻炼打卡日历">
-                <span class="stat-label">连续锻炼</span>
-                <span class="stat-value"><span id="acctExerciseStreak">0</span><span class="unit">天</span></span>
-                <span class="stat-delta">每天完成锻炼任务才累计</span>
-                <span class="stat-cal" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
-                </span>
-              </button>
-            </div>
 
-            <button class="account-journey" type="button" id="acctJourneyBox" aria-haspopup="dialog">
-              <span class="account-journey-kicker">凌时征程</span>
-              <strong class="account-journey-text" id="acctJourney">征程第 <span class="num">1</span> 天，实力持续上涨</strong>
-              <span class="account-journey-go" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4"/><path d="M16 3v4"/><path d="M3 10h18"/></svg>
-              </span>
-            </button>
-
-            <section class="account-card password-card" aria-labelledby="passwordTitle">
-              <div class="group-head">
-                <span class="group-title" id="passwordTitle">修改密码</span>
-                <span class="group-count">8 到 64 位，不能全是数字</span>
-              </div>
-              <form class="password-form" id="passwordForm" novalidate>
-                <label class="field">
-                  <span class="field-label">当前密码</span>
-                  <input id="pwdOld" name="oldPassword" type="password" autocomplete="current-password"
-                    placeholder="输入当前密码" maxlength="64" required />
-                </label>
-                <label class="field">
-                  <span class="field-label">新密码</span>
-                  <input id="pwdNew" name="newPassword" type="password" autocomplete="new-password"
-                    placeholder="8 到 64 位，不能全是数字" maxlength="64" required />
-                </label>
-                <label class="field">
-                  <span class="field-label">确认新密码</span>
-                  <input id="pwdConfirm" name="confirmPassword" type="password" autocomplete="new-password"
-                    placeholder="再输入一次新密码" maxlength="64" required />
-                </label>
-                <p class="account-note" id="passwordMsg" role="alert" hidden></p>
-                <div class="password-actions">
-                  <button class="btn-primary" id="passwordSubmit" type="submit">保存新密码</button>
-                </div>
-              </form>
-            </section>
           </div>
         </section>
 
@@ -628,7 +607,7 @@
         </label>
         <label class="field">
           <span class="field-label">密码</span>
-          <input name="password" type="password" autocomplete="current-password" placeholder="至少 6 位" maxlength="64" required />
+          <input name="password" type="password" autocomplete="current-password" placeholder="8 到 64 位，不能全是数字" maxlength="64" required />
         </label>
         <label class="field" id="confirmField" hidden>
           <span class="field-label">确认密码</span>
@@ -750,17 +729,6 @@
     <span class="btn-addtask-label">添加任务</span>
   </button>
 
-  <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false" aria-label="切换到亮色主题" title="切换到亮色主题">
-    <span class="theme-glyph" aria-hidden="true">
-      <span class="theme-face theme-face-moon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
-      </span>
-      <span class="theme-face theme-face-sun">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
-      </span>
-    </span>
-  </button>
-
   <div class="modal modal--sheet" id="taskModal" hidden>
     <div class="modal-backdrop" data-close="1"></div>
     <form class="modal-card sheet" id="taskForm" autocomplete="off" novalidate>
@@ -856,20 +824,10 @@
           </div>
         </div>
 
-        <div class="sheet-group" id="sectField">
-          <div class="sheet-row sheet-row--stack">
-            <span class="sheet-label">所属板块</span>
-            <div class="sheet-seg" role="radiogroup" aria-label="所属板块">
-              <button type="button" class="sect-opt is-active" data-sect="study" role="radio" aria-checked="true">学习</button>
-              <button type="button" class="sect-opt" data-sect="exercise" role="radio" aria-checked="false">锻炼</button>
-              <button type="button" class="sect-opt" data-sect="reading" role="radio" aria-checked="false">阅读</button>
-            </div>
-          </div>
-        </div>
 
         <div class="sheet-group" id="modeField">
           <div class="sheet-row sheet-row--stack">
-            <span class="sheet-label">计时方式</span>
+            <span class="sheet-label">完成方式</span>
             <div class="mode-pick" role="radiogroup" aria-label="计时方式">
               <button type="button" class="mode-opt is-active" data-mode="countup" role="radio" aria-checked="true">
                 <span class="mode-name">正向计时</span>
@@ -881,10 +839,11 @@
               </button>
               <button type="button" class="mode-opt" data-mode="none" role="radio" aria-checked="false">
                 <span class="mode-name">不计时</span>
-                <span class="mode-desc">只记录完成次数</span>
+                <span class="mode-desc">手动打卡，无需填写时长</span>
               </button>
             </div>
           </div>
+          <p class="task-mode-hint" id="taskModeHint">每天完成指定次数后，自动累计 1 天。</p>
         </div>
       </div>
       <footer class="sheet-foot">
@@ -1081,6 +1040,38 @@
     </div>
   </div>
 
+  <div class="modal" id="passwordModal" hidden>
+    <div class="modal-backdrop" data-password-close></div>
+            <section class="modal-card password-card" role="dialog" aria-modal="true" aria-labelledby="passwordTitle">
+              <div class="group-head">
+                <span class="group-title" id="passwordTitle">修改密码</span>
+                <span class="group-count">8 到 64 位，不能全是数字</span>
+              </div>
+              <form class="password-form" id="passwordForm" novalidate>
+                <label class="field">
+                  <span class="field-label">当前密码</span>
+                  <input id="pwdOld" name="oldPassword" type="password" autocomplete="current-password"
+                    placeholder="输入当前密码" maxlength="64" required />
+                </label>
+                <label class="field">
+                  <span class="field-label">新密码</span>
+                  <input id="pwdNew" name="newPassword" type="password" autocomplete="new-password"
+                    placeholder="8 到 64 位，不能全是数字" maxlength="64" required />
+                </label>
+                <label class="field">
+                  <span class="field-label">确认新密码</span>
+                  <input id="pwdConfirm" name="confirmPassword" type="password" autocomplete="new-password"
+                    placeholder="再输入一次新密码" maxlength="64" required />
+                </label>
+                <p class="account-note" id="passwordMsg" role="alert" hidden></p>
+                <div class="password-actions">
+                  <button class="btn-primary" id="passwordSubmit" type="submit">保存新密码</button>
+                </div>
+              </form>
+      <button class="password-close modal-close" type="button" data-password-close aria-label="关闭">✕</button>
+    </section>
+  </div>
+
   <div class="modal" id="confirmModal" hidden>
     <div class="modal-backdrop" data-confirm-close="1"></div>
     <div class="modal-card confirm-card" role="alertdialog" aria-modal="true"
@@ -1163,7 +1154,8 @@
     <button class="app-notice-close" id="appNoticeClose" type="button" aria-label="关闭提示">×</button>
   </div>
 
-  <script src="auth.js?v=20261222a"></script>
-  <script src="app.js?v=20261222a"></script>
+  <script src="auth.js?v=2.2.0"></script>
+  <script src="border-effects.js?v=2.2.0"></script>
+  <script src="app.js?v=2.2.0"></script>
 </body>
 </html>

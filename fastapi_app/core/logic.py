@@ -72,7 +72,7 @@ ASSISTANT_SYSTEM_PROMPT = (
     '{"type":"update_task","title":"用于查找的任务名","section":"可选","newTitle":"可选","days":可选,"minutes":可选,"mode":"可选"}；'
     '{"type":"delete_task","title":"用于查找的任务名","section":"可选"}；'
     '{"type":"complete_task","title":"用于查找的任务名","section":"可选"}；'
-    '{"type":"set_theme","theme":"dark|light"}；'
+    '{"type":"set_theme","theme":"dark|light|grove|dusk|linen|harbor"}；'
     '{"type":"set_background","bg":"gym|street|desk|ridge|light-gym|light-street|light-desk|light-ridge"}；'
     '{"type":"navigate","target":"study|exercise|reading|assistant|account|settings"}；'
     '{"type":"open_checkins","kind":"all|study|exercise"}。'
@@ -86,7 +86,9 @@ ASSISTANT_SYSTEM_PROMPT = (
 SECTIONS = {"study", "exercise", "reading"}
 MODES = {"countup", "countdown", "none"}
 NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "assistant"]
-THEMES = {"dark", "light"}
+BORDER_EFFECTS = {"orbit", "spectrum", "soft", "particles", "nebula", "neon"}
+THEMES = {"dark": "暗色", "light": "亮色", "grove": "林间苔影", "dusk": "暮紫星云",
+          "linen": "琥珀手札", "harbor": "海盐蓝调"}
 DARK_BGS = {"dark-swallower", "dark-deep-sea", "dark-nebula", "dark-darth-vader", "custom"}
 LIGHT_BGS = {"light-sky", "light-snow-forest", "light-saber", "light-mountain-evening", "custom"}
 DEFAULT_DARK_BG = "dark-swallower"
@@ -207,6 +209,8 @@ def init_database():
                 "nav_order VARCHAR(120) NOT NULL DEFAULT 'study,exercise,reading,assistant',"
                 "nav_hidden VARCHAR(120) NOT NULL DEFAULT '',"
                 "theme VARCHAR(8) NOT NULL DEFAULT 'dark',"
+                "border_enabled TINYINT NOT NULL DEFAULT 1,"
+                "border_effect VARCHAR(16) NOT NULL DEFAULT 'orbit',"
                 "bg_dark VARCHAR(32) NOT NULL DEFAULT 'dark-swallower',"
                 "bg_light VARCHAR(32) NOT NULL DEFAULT 'light-sky',"
                 "custom_bg MEDIUMTEXT NULL,"
@@ -345,6 +349,12 @@ def init_database():
                 cur.execute(
                     "ALTER TABLE tasks ADD COLUMN url VARCHAR(500) NOT NULL DEFAULT '' AFTER title"
                 )
+            cur.execute("SHOW COLUMNS FROM user_settings LIKE 'border_enabled'")
+            if not cur.fetchone():
+                cur.execute("ALTER TABLE user_settings ADD COLUMN border_enabled TINYINT NOT NULL DEFAULT 1")
+            cur.execute("SHOW COLUMNS FROM user_settings LIKE 'border_effect'")
+            if not cur.fetchone():
+                cur.execute("ALTER TABLE user_settings ADD COLUMN border_effect VARCHAR(16) NOT NULL DEFAULT 'orbit'")
             cur.execute("SHOW COLUMNS FROM user_settings LIKE 'custom_bg'")
             if not cur.fetchone():
                 cur.execute(
@@ -791,6 +801,8 @@ def settings_payload(row):
             "navOrder": list(NAV_SECTIONS),
             "navHidden": [],
             "theme": "dark",
+            "borderEffect": "orbit",
+            "borderEnabled": True,
             "bgDark": DEFAULT_DARK_BG,
             "bgLight": DEFAULT_LIGHT_BG,
             "customBg": "",
@@ -814,6 +826,8 @@ def settings_payload(row):
         "navOrder": visible,
         "navHidden": hidden,
         "theme": theme,
+        "borderEnabled": bool(row.get("border_enabled", 1)),
+        "borderEffect": row.get("border_effect") if row.get("border_effect") in BORDER_EFFECTS else "orbit",
         "bgDark": bg_dark,
         "bgLight": bg_light,
         "customBg": row.get("custom_bg") or "",
