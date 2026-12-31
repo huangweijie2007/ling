@@ -485,7 +485,42 @@
     }, 300);
   }
 
+  function renderLevels(levels) {
+    var template = document.getElementById("levelRow");
+    ORDER.forEach(function (section) {
+      var panel = document.querySelector('[data-level-panel="' + section + '"]');
+      if (!levels || !levels.total || !levels[section]) {
+        panel.hidden = true;
+        panel.replaceChildren();
+        return;
+      }
+      panel.hidden = false;
+      ["total", section].forEach(function (key, index) {
+        var data = levels[key];
+        var row = panel.children[index];
+        if (!row) {
+          row = template.content.firstElementChild.cloneNode(true);
+          panel.appendChild(row);
+        }
+        // 较早的请求可能最后返回。已经确认的经验只增不减。
+        if (Number(row.dataset.xp) > data.xp) return;
+        row.dataset.xp = data.xp;
+        var label = key === "total" ? "总等级" : SECTIONS[section].label + "等级";
+        row.querySelector(".level-name").textContent = label;
+        row.querySelector(".level-badge").textContent = "Lv. " + data.level;
+        var bar = row.querySelector("progress");
+        bar.max = data.required;
+        bar.value = data.current;
+        bar.setAttribute("aria-label", label + "升级进度");
+        var fraction = data.current + " / " + data.required;
+        bar.setAttribute("aria-valuetext", fraction + " 经验");
+        row.querySelector(".level-fraction").textContent = fraction;
+      });
+    });
+  }
+
   function applyStats(raw) {
+    if (raw.levels) renderLevels(raw.levels);
     taskStats.studyDays = Number(raw.studyDays) || 0;
     taskStats.exerciseDays = Number(raw.exerciseDays) || 0;
     taskStats.studyStreak = Number(raw.studyStreak) || 0;
@@ -1067,7 +1102,6 @@
   function renderSection(section) {
     renderStats(section);
     renderList(section);
-    if (section === "study") renderDailyFocus();
     if (section === "study") {
       if (!studyCheckinState.year) initStudyCheckinPanel();
       else renderStudyCheckinGrid();
@@ -1075,49 +1109,6 @@
       if (!SECT_CAL[section].state.year) initSectCal(section);
       else renderSectCalGrid(section);
     }
-  }
-
-  function renderDailyFocus() {
-    var host = document.getElementById("dailyFocus");
-    if (!host) return;
-    if (tasksLoadState.status === "loading" || tasksLoadState.status === "error") {
-      host.innerHTML = "";
-      host.classList.add("is-empty");
-      host.appendChild(el("h2", "daily-focus-title",
-        tasksLoadState.status === "loading" ? "加载中…" : "任务加载失败"));
-      host.appendChild(el("p", "daily-focus-copy",
-        tasksLoadState.status === "loading"
-          ? "正在读取今天的学习任务。"
-          : describeFailure(tasksLoadState.error, "请稍后重试")));
-      return;
-    }
-    var today = isoDay(new Date());
-    var active = getTasks("study").filter(function (t) {
-      var tt = norm(t);
-      return tt.done < tt.days && taskCoversToday(t) && !isDoneToday(tt);
-    });
-    var chosen = active.filter(function (t) { return t.endDate && t.endDate < today; })[0]
-      || active.filter(function (t) { return t.endDate === today; })[0]
-      || active[0];
-    host.innerHTML = "";
-    if (!chosen) {
-      host.classList.add("is-empty");
-      host.appendChild(el("h2", "daily-focus-title", "今天先做什么？"));
-      host.appendChild(el("p", "daily-focus-copy", "今天没有还没开始的学习任务。"));
-      return;
-    }
-    host.classList.remove("is-empty");
-    var tt = norm(chosen);
-    host.appendChild(el("span", "daily-focus-kicker", "今天先做"));
-    var title = el("h2", "daily-focus-title", tt.title);
-    title.id = "dailyFocusTitle";
-    host.appendChild(title);
-    if (tt.firstStep) host.appendChild(el("p", "daily-focus-copy", "第一步：" + tt.firstStep));
-    if (tt.minutes > 0) host.appendChild(el("p", "daily-focus-duration", "建议 " + tt.minutes + " 分钟"));
-    var button = el("button", "daily-focus-start", startButtonLabel(tt, "study", !!timers[tt.id]));
-    button.type = "button";
-    button.dataset.start = tt.id;
-    host.appendChild(button);
   }
 
   /* 同步「我的任务」右侧眼睛按钮的图标与激活态 */
@@ -7646,6 +7637,7 @@
   }
 
   function boot(user) {
+    renderLevels(null);
     currentUid = String((user && (user.id || user.userId || user.uid)) || "");
     var hasUser = !!user;
     tasksLoadState.status = hasUser ? "loading" : "ready";

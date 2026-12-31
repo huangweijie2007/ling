@@ -105,7 +105,6 @@
           </header>
           <div class="view-body">
             <div class="study-main">
-              <section class="daily-focus" id="dailyFocus" aria-labelledby="dailyFocusTitle"></section>
               <div class="stats" data-stats="study"></div>
 
               <div class="group-head">
@@ -117,35 +116,38 @@
               </div>
               <div class="list" data-list="study"></div>
             </div>
-            <aside class="study-checkin-panel" id="studyCheckinPanel">
-              <header class="checkin-head">
-                <div class="checkin-heading">
-                  <span class="checkin-kicker">打卡记录</span>
-                  <h2 class="checkin-title">学习打卡</h2>
+            <div class="progress-sidebar">
+              <aside class="study-checkin-panel" id="studyCheckinPanel">
+                <header class="checkin-head">
+                  <div class="checkin-heading">
+                    <span class="checkin-kicker">打卡记录</span>
+                    <h2 class="checkin-title">学习打卡</h2>
+                  </div>
+                  <p class="study-checkin-quote" id="studyCheckinQuote"></p>
+                </header>
+                <div class="checkin-monthbar">
+                  <button class="checkin-nav" id="studyCheckinPrev" type="button" aria-label="上个月">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                  </button>
+                  <span class="checkin-month" id="studyCheckinMonthLabel">2026 年 12 月</span>
+                  <button class="checkin-nav" id="studyCheckinNext" type="button" aria-label="下个月">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                  </button>
                 </div>
-                <p class="study-checkin-quote" id="studyCheckinQuote"></p>
-              </header>
-              <div class="checkin-monthbar">
-                <button class="checkin-nav" id="studyCheckinPrev" type="button" aria-label="上个月">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-                </button>
-                <span class="checkin-month" id="studyCheckinMonthLabel">2026 年 12 月</span>
-                <button class="checkin-nav" id="studyCheckinNext" type="button" aria-label="下个月">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-                </button>
-              </div>
-              <div class="checkin-week" aria-hidden="true">
-                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
-              </div>
-              <div class="study-cal-viewport" id="studyCalViewport">
-                <div class="study-cal-track" id="studyCalTrack">
-                  <div class="study-cal-pane" data-offset="-1"></div>
-                  <div class="study-cal-pane" data-offset="0" id="studyCheckinGrid"></div>
-                  <div class="study-cal-pane" data-offset="1"></div>
+                <div class="checkin-week" aria-hidden="true">
+                  <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
                 </div>
-              </div>
-              <p class="checkin-hint" id="studyCheckinHint">累计学习 0 天   连续学习 0 天</p>
-            </aside>
+                <div class="study-cal-viewport" id="studyCalViewport">
+                  <div class="study-cal-track" id="studyCalTrack">
+                    <div class="study-cal-pane" data-offset="-1"></div>
+                    <div class="study-cal-pane" data-offset="0" id="studyCheckinGrid"></div>
+                    <div class="study-cal-pane" data-offset="1"></div>
+                  </div>
+                </div>
+                <p class="checkin-hint" id="studyCheckinHint">累计学习 0 天   连续学习 0 天</p>
+              </aside>
+              <section class="level-panel" data-level-panel="study" aria-label="等级进度" hidden></section>
+            </div>
           </div>
         </section>
 
@@ -168,34 +170,37 @@
               </div>
               <div class="list" data-list="exercise"></div>
             </div>
-            <aside class="exercise-checkin-panel" id="exerciseCheckinPanel">
-              <header class="checkin-head">
-                <div class="checkin-heading">
-                  <span class="checkin-kicker">打卡记录</span>
-                  <h2 class="checkin-title">锻炼打卡</h2>
+            <div class="progress-sidebar">
+              <aside class="exercise-checkin-panel" id="exerciseCheckinPanel">
+                <header class="checkin-head">
+                  <div class="checkin-heading">
+                    <span class="checkin-kicker">打卡记录</span>
+                    <h2 class="checkin-title">锻炼打卡</h2>
+                  </div>
+                </header>
+                <div class="checkin-monthbar">
+                  <button class="checkin-nav" id="exerciseCheckinPrev" type="button" aria-label="上个月">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                  </button>
+                  <span class="checkin-month" id="exerciseCheckinMonthLabel">2026 年 12 月</span>
+                  <button class="checkin-nav" id="exerciseCheckinNext" type="button" aria-label="下个月">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                  </button>
                 </div>
-              </header>
-              <div class="checkin-monthbar">
-                <button class="checkin-nav" id="exerciseCheckinPrev" type="button" aria-label="上个月">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-                </button>
-                <span class="checkin-month" id="exerciseCheckinMonthLabel">2026 年 12 月</span>
-                <button class="checkin-nav" id="exerciseCheckinNext" type="button" aria-label="下个月">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-                </button>
-              </div>
-              <div class="checkin-week" aria-hidden="true">
-                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
-              </div>
-              <div class="exercise-cal-viewport" id="exerciseCalViewport">
-                <div class="exercise-cal-track" id="exerciseCalTrack">
-                  <div class="exercise-cal-pane" data-offset="-1"></div>
-                  <div class="exercise-cal-pane" data-offset="0" id="exerciseCheckinGrid"></div>
-                  <div class="exercise-cal-pane" data-offset="1"></div>
+                <div class="checkin-week" aria-hidden="true">
+                  <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
                 </div>
-              </div>
-              <p class="checkin-hint" id="exerciseCheckinHint">累计锻炼 0 天   连续锻炼 0 天</p>
-            </aside>
+                <div class="exercise-cal-viewport" id="exerciseCalViewport">
+                  <div class="exercise-cal-track" id="exerciseCalTrack">
+                    <div class="exercise-cal-pane" data-offset="-1"></div>
+                    <div class="exercise-cal-pane" data-offset="0" id="exerciseCheckinGrid"></div>
+                    <div class="exercise-cal-pane" data-offset="1"></div>
+                  </div>
+                </div>
+                <p class="checkin-hint" id="exerciseCheckinHint">累计锻炼 0 天   连续锻炼 0 天</p>
+              </aside>
+              <section class="level-panel" data-level-panel="exercise" aria-label="等级进度" hidden></section>
+            </div>
           </div>
         </section>
 
@@ -215,34 +220,37 @@
               </div>
               <div class="list" data-list="reading"></div>
             </div>
-            <aside class="reading-checkin-panel" id="readingCheckinPanel">
-              <header class="checkin-head">
-                <div class="checkin-heading">
-                  <span class="checkin-kicker">打卡记录</span>
-                  <h2 class="checkin-title">阅读打卡</h2>
+            <div class="progress-sidebar">
+              <aside class="reading-checkin-panel" id="readingCheckinPanel">
+                <header class="checkin-head">
+                  <div class="checkin-heading">
+                    <span class="checkin-kicker">打卡记录</span>
+                    <h2 class="checkin-title">阅读打卡</h2>
+                  </div>
+                </header>
+                <div class="checkin-monthbar">
+                  <button class="checkin-nav" id="readingCheckinPrev" type="button" aria-label="上个月">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                  </button>
+                  <span class="checkin-month" id="readingCheckinMonthLabel">2026 年 12 月</span>
+                  <button class="checkin-nav" id="readingCheckinNext" type="button" aria-label="下个月">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+                  </button>
                 </div>
-              </header>
-              <div class="checkin-monthbar">
-                <button class="checkin-nav" id="readingCheckinPrev" type="button" aria-label="上个月">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
-                </button>
-                <span class="checkin-month" id="readingCheckinMonthLabel">2026 年 12 月</span>
-                <button class="checkin-nav" id="readingCheckinNext" type="button" aria-label="下个月">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
-                </button>
-              </div>
-              <div class="checkin-week" aria-hidden="true">
-                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
-              </div>
-              <div class="reading-cal-viewport" id="readingCalViewport">
-                <div class="reading-cal-track" id="readingCalTrack">
-                  <div class="reading-cal-pane" data-offset="-1"></div>
-                  <div class="reading-cal-pane" data-offset="0" id="readingCheckinGrid"></div>
-                  <div class="reading-cal-pane" data-offset="1"></div>
+                <div class="checkin-week" aria-hidden="true">
+                  <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
                 </div>
-              </div>
-              <p class="checkin-hint" id="readingCheckinHint">累计阅读 0 天   连续阅读 0 天</p>
-            </aside>
+                <div class="reading-cal-viewport" id="readingCalViewport">
+                  <div class="reading-cal-track" id="readingCalTrack">
+                    <div class="reading-cal-pane" data-offset="-1"></div>
+                    <div class="reading-cal-pane" data-offset="0" id="readingCheckinGrid"></div>
+                    <div class="reading-cal-pane" data-offset="1"></div>
+                  </div>
+                </div>
+                <p class="checkin-hint" id="readingCheckinHint">累计阅读 0 天   连续阅读 0 天</p>
+              </aside>
+              <section class="level-panel" data-level-panel="reading" aria-label="等级进度" hidden></section>
+            </div>
           </div>
         </section>
 
@@ -578,6 +586,13 @@
     </main>
   </div>
 
+  <template id="levelRow">
+    <div class="level-row">
+      <div class="level-heading"><span class="level-name"></span><strong class="level-badge"></strong></div>
+      <progress class="level-bar"></progress>
+      <div class="level-caption"><span>升级进度</span><span class="level-fraction"></span></div>
+    </div>
+  </template>
   <div class="auth" id="authScreen" hidden>
     <div class="auth-card">
       <div class="auth-brand">

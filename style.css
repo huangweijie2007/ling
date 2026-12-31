@@ -456,15 +456,6 @@ body::after {
 .view[data-view="reading"] .list > .task,
 .view[data-view="quit"] .list > .task,
 .view[data-view="todo"] .todo-list > .todo-card { flex: none; }
-.daily-focus { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 18px; margin: 0 0 20px; padding: 18px 20px; border: 1px solid var(--ctl-bd-soft); border-radius: 16px; background: var(--ctl-surface); }
-.daily-focus-kicker { grid-column: 1; color: var(--accent); font-size: 12px; font-weight: 600; }
-.daily-focus-title { grid-column: 1; margin: 0; color: var(--ink); font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
-.daily-focus-copy, .daily-focus-duration { grid-column: 1; margin: 0; color: var(--steel); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
-.daily-focus-start { grid-column: 2; grid-row: 1 / span 4; min-height: 42px; padding: 0 18px; border-radius: 11px; background: var(--accent); color: var(--ink); font-weight: 600; }
-.daily-focus.is-empty { display: block; }
-.daily-focus.is-empty .daily-focus-title { font-size: 16px; }
-.daily-focus.is-empty .daily-focus-copy { margin-top: 5px; }
-@media (max-width: 560px) { .daily-focus { grid-template-columns: minmax(0, 1fr); } .daily-focus-start { grid-column: 1; grid-row: auto; justify-self: start; } }
 
 /* 外壳高度锁到一屏：页面本身不再滚动，滚动只发生在列表内部
    （用 :has 精确匹配当前激活视图，设置 / 日历 / 助手等仍按原样滚动） */
@@ -3185,7 +3176,7 @@ body[data-theme="light"] .view[data-view="todo"] .todo-list.is-scrolling::-webki
     flex: 0 0 860px;
     max-width: 860px;
   }
-  .views .view.is-active[data-view="study"] .study-checkin-panel {
+  .views .view.is-active[data-view="study"] .progress-sidebar {
     flex: 1 1 auto;
     min-width: 0;
     max-width: 340px;
@@ -3207,7 +3198,7 @@ body[data-theme="light"] .view[data-view="todo"] .todo-list.is-scrolling::-webki
     width: 100%;
     max-width: 860px;
   }
-  .views .view.is-active[data-view="study"] .study-checkin-panel {
+  .views .view.is-active[data-view="study"] .progress-sidebar {
     flex: none;
     width: min(340px, 100%);
     max-width: 340px;
@@ -3345,8 +3336,8 @@ body[data-theme="light"] .study-checkin-panel {
     flex: 0 0 860px;
     max-width: 860px;
   }
-  .views .view.is-active[data-view="exercise"] .exercise-checkin-panel,
-  .views .view.is-active[data-view="reading"] .reading-checkin-panel {
+  .views .view.is-active[data-view="exercise"] .progress-sidebar,
+  .views .view.is-active[data-view="reading"] .progress-sidebar {
     flex: 1 1 auto;
     min-width: 0;
     max-width: 340px;
@@ -3370,8 +3361,8 @@ body[data-theme="light"] .study-checkin-panel {
     width: 100%;
     max-width: 860px;
   }
-  .views .view.is-active[data-view="exercise"] .exercise-checkin-panel,
-  .views .view.is-active[data-view="reading"] .reading-checkin-panel {
+  .views .view.is-active[data-view="exercise"] .progress-sidebar,
+  .views .view.is-active[data-view="reading"] .progress-sidebar {
     flex: none;
     width: min(340px, 100%);
     max-width: 340px;
@@ -3389,8 +3380,7 @@ body[data-theme="light"] .study-checkin-panel {
   }
   .views .view.is-active[data-view="exercise"] .exercise-main,
   .views .view.is-active[data-view="reading"] .reading-main { flex: 1 0 65%; }
-  .exercise-checkin-panel,
-  .reading-checkin-panel {
+  .progress-sidebar {
     flex: none;
     margin-top: var(--sp-4);
     max-width: none;
@@ -3515,11 +3505,6 @@ body:not([data-theme="light"]) .reading-checkin-panel > .checkin-head::before {
   .study-checkin-quote {
     flex: 1 1 100%;
     margin: 4px 0 0;
-  }
-  .study-checkin-panel {
-    flex: none;
-    margin-top: var(--sp-4);
-    max-width: none;
   }
 }
 
@@ -6747,3 +6732,36 @@ body:not([data-theme="light"]) :is(.task-title,.stat-value,.todo-card-title,.ass
 }
 body:not([data-theme="light"]) .view-title:hover { animation: none; }
 body:not([data-theme="light"]) .todo-card.is-done { opacity: 1; }
+
+.progress-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.progress-sidebar > * { flex: none; }
+.progress-sidebar::-webkit-scrollbar { display: none; }
+@media (min-width: 1440px) {
+  .progress-sidebar { max-height: 100%; overflow-y: auto; scrollbar-width: none; }
+}
+.level-panel {
+  padding: 16px 20px;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--r-md);
+  background: rgba(13, 20, 29, .62);
+  color: var(--ink);
+}
+body[data-theme="light"] .level-panel { background: rgba(255, 255, 255, .67); }
+.level-row + .level-row { border-top: 1px solid var(--glass-border); margin-top: 12px; padding-top: 12px; }
+.level-heading, .level-caption { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.level-heading { font-size: 14px; font-weight: 600; }
+.level-badge { color: var(--accent); font: 600 16px var(--font-num); }
+.level-caption { margin-top: 5px; color: var(--slate); font-size: 12px; font-variant-numeric: tabular-nums; }
+.level-bar {
+  display: block; width: 100%; height: 5px; margin-top: 9px;
+  appearance: none; border: 0; border-radius: 5px; overflow: hidden;
+  background: var(--accent-soft); color: var(--accent);
+}
+.level-bar::-webkit-progress-bar { background: var(--accent-soft); }
+.level-bar::-webkit-progress-value { border-radius: 5px; background: var(--accent); }
+.level-bar::-moz-progress-bar { border-radius: 5px; background: var(--accent); }

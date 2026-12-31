@@ -21,6 +21,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import FileResponse, RedirectResponse, StreamingResponse
 from starlette.responses import Response as SResponse
 
+from .core.experience import award_progress
 from .core.logic import (
     AI_SESSIONS_COLS,
     ASSISTANT_SYSTEM_PROMPT,
@@ -627,6 +628,7 @@ async def api_tasks_put(section: str, request: Request):
     stats = {}
     try:
         with conn.cursor() as cur:
+            cur.execute("SELECT id FROM users WHERE id = %s FOR UPDATE", (uid,))
             cur.execute(
                 "SELECT id, done, done_dates, last_done_at, day_count, day_count_date, "
                 "repeat_rule, steps, first_step, duration_feedback FROM tasks "
@@ -695,6 +697,7 @@ async def api_tasks_put(section: str, request: Request):
                         record_daily_progress(cur, uid, section, {"minutes": 0}, done_delta)
                 else:
                     record_daily_progress(cur, uid, section, t, done_delta)
+            award_progress(cur, uid, section, old_rows, cleaned, today)
             stats = progress_stats(cur, uid)
         conn.commit()
     except pymysql.err.IntegrityError as exc:  # noqa: BLE001
@@ -1514,6 +1517,7 @@ async def api_assistant_exec(request: Request):
     conn = connect()
     try:
         with conn.cursor() as cur:
+            cur.execute("SELECT id FROM users WHERE id = %s FOR UPDATE", (uid,))
             now_ms = int(time.time() * 1000)
             today_start = int(datetime.combine(date.today(), datetime.min.time()).timestamp() * 1000)
             for i, action in enumerate(actions):
@@ -1551,16 +1555,27 @@ async def api_assistant_exec(request: Request):
                         if int(row["done"]) >= int(row["days"]):
                             done.append({"type": kind, "text": "「{}」已经完成全部目标".format(row["title"]), "ok": False})
                             continue
-                        if int(row["last_done_at"] or 0) >= today_start:
+                        today = date.today()
+                        daily = row["section"] != "reading" and row["unit"] != "times"
+                        if daily and int(row["last_done_at"] or 0) >= today_start:
                             done.append({"type": kind, "text": "「{}」今天已经完成过".format(row["title"]), "ok": False})
                             continue
+                        quota = max(1, row["per_day"]) if daily else 1
+                        count = row["day_count"] if row["day_count_date"] == today else 0
+                        next_count = min(count + 1, quota)
+                        increment = int(next_count == quota)
                         cur.execute(
-                            "UPDATE tasks SET done = done + 1, last_done_at = %s, "
-                            "done_dates = CONCAT_WS(',', NULLIF(done_dates, ''), %s) "
-                            "WHERE id = %s AND user_id = %s",
-                            (now_ms, date.today().isoformat(), row["id"], uid),
+                            "UPDATE tasks SET done = done + %s, "
+                            "last_done_at = IF(%s, %s, last_done_at), "
+                            "done_dates = IF(%s, CONCAT_WS(',', NULLIF(done_dates, ''), %s), done_dates), "
+                            "day_count = %s, day_count_date = %s WHERE id = %s AND user_id = %s",
+                            (increment, increment, now_ms, increment, today.isoformat(),
+                             next_count, today, row["id"], uid),
                         )
-                        record_daily_progress(cur, uid, row["section"], row, 1)
+                        updated = dict(row, done=row["done"] + increment,
+                                       day_count=next_count, day_count_date=today, last_done_at=now_ms)
+                        award_progress(cur, uid, row["section"], {row["id"]: row}, [updated], today)
+                        record_daily_progress(cur, uid, row["section"], row, increment)
                         done.append({"type": kind, "text": "已完成一次「{}」".format(row["title"])})
                     elif kind == "delete_task":
                         cur.execute("DELETE FROM tasks WHERE id = %s AND user_id = %s", (row["id"], uid))

@@ -29,6 +29,8 @@ import pymysql
 from cryptography.fernet import Fernet, InvalidToken
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from .experience import experience_levels
+
 ROOT = Path(__file__).resolve().parents[2]  # 项目根：fastapi_app/core/logic.py → ling
 
 
@@ -229,6 +231,15 @@ def init_database():
                 "PRIMARY KEY (user_id, section, day),"
                 "CONSTRAINT fk_daily_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            )
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS task_experience ("
+                "user_id INT UNSIGNED NOT NULL, section VARCHAR(16) NOT NULL,"
+                "kind VARCHAR(8) NOT NULL, reward_key VARCHAR(64) NOT NULL,"
+                "peak INT NOT NULL, earned INT NOT NULL,"
+                "PRIMARY KEY (user_id,section,kind,reward_key),"
+                "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
             )
             # AI 教练：会话 / 消息 / 记忆（L1-L4），全部按账号隔离
             cur.execute(
@@ -729,6 +740,7 @@ def progress_stats(cur, uid):
             reading_today += int(row["pages"] or 0)
 
     return {
+        "levels": experience_levels(cur, uid),
         "studyDays": study_days,
         "exerciseDays": len(exercise_day_list),
         "studyStreak": streak_from_days(study_day_list),
@@ -1320,7 +1332,7 @@ def assistant_context(cur, uid):
 
 def find_task(cur, uid, title, section=None):
     """按标题找最匹配的一条任务，先精确后模糊。"""
-    sql = "SELECT id, section, title, days, minutes, mode, done, last_done_at FROM tasks WHERE user_id = %s"
+    sql = "SELECT id, section, title, days, minutes, mode, done, last_done_at, unit, per_day, day_count, day_count_date FROM tasks WHERE user_id = %s"
     args = [uid]
     if section in SECTIONS:
         sql += " AND section = %s"
