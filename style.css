@@ -4090,16 +4090,23 @@ body[data-theme="light"] .assistant-plan-result { border-top-color: rgba(23, 32,
 
 /* 宽屏：整体内容居中，AI 助手吃满可用宽度 */
 .views { max-width: 1240px; margin: 0 auto; }
-.views .view[data-view="assistant"] .view-body { max-width: none; }
+.views:has(.view.is-active[data-view="assistant"]) { max-width: none; margin: 0; }
+.views .view[data-view="assistant"] .view-header,
+.views .view[data-view="assistant"] .view-body {
+  width: 100%;
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
+}
 
 @media (min-width: 861px) {
   /* AI 助手：页头与卡片同宽、同左边缘居中；页头收紧，把高度留给消息区 */
   .views .view[data-view="assistant"] .view-header,
   .views .view[data-view="assistant"] .view-body {
     width: 100%;
-    max-width: 900px;
-    margin-left: auto;
-    margin-right: auto;
+    max-width: none;
+    margin-left: 0;
+    margin-right: 0;
   }
   .views .view[data-view="assistant"] .view-header { margin-bottom: var(--sp-5); }
   .views .view[data-view="assistant"] .view-sub { max-width: 560px; }
@@ -6765,3 +6772,27 @@ body[data-theme="light"] .level-panel { background: rgba(255, 255, 255, .67); }
 .level-bar::-webkit-progress-bar { background: var(--accent-soft); }
 .level-bar::-webkit-progress-value { border-radius: 5px; background: var(--accent); }
 .level-bar::-moz-progress-bar { border-radius: 5px; background: var(--accent); }
+.adjustment-dialog {
+  width: min(480px, calc(100vw - 32px));
+  max-height: 85vh;
+  overflow: auto;
+  color: var(--text, #e2edf5);
+  background: #17212b;
+  border: 1px solid rgba(170, 205, 222, .25);
+  border-radius: 16px;
+  padding: 24px;
+}
+.adjustment-dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.adjustment-dialog form { display: grid; gap: 12px; }
+.adjustment-dialog h2, .adjustment-dialog p { margin: 0; }
+.adjustment-dialog input, .adjustment-dialog select,
+#repeatField select, #repeatField input[type="number"],
+#settingsReminderPanel input[type="time"] {
+  color: inherit;
+  background: rgba(100, 140, 160, .12);
+  border: 1px solid rgba(160, 190, 210, .3);
+  border-radius: 6px;
+  padding: 6px;
+}
+#repeatWeekdays { display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 0; }
+#repeatWeekdays[hidden], #repeatIntervalField[hidden], #repeatWeekQuotaField[hidden], #repeatField[hidden] { display: none; }

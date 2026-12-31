@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="style.css?v=2.2.0" />
+  <link rel="stylesheet" href="style.css?v=2.3.0" />
 </head>
 <body data-section="study">
   <div class="atmosphere" aria-hidden="true">
@@ -374,6 +374,11 @@
           </header>
           <div class="view-body">
             <div class="settings-menu" id="settingsMenu">
+              <button class="settings-row" type="button" data-settings-open="reminders">
+                <span class="settings-icon" aria-hidden="true">◷</span>
+                <span class="settings-text"><span class="settings-name">智能提醒</span><span class="settings-desc">设置每日提醒、截止提醒和免打扰时间</span></span>
+                <span class="settings-arrow" aria-hidden="true">›</span>
+              </button>
               <button class="settings-row" type="button" data-settings-open="nav">
                 <span class="settings-icon" aria-hidden="true">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>
@@ -441,6 +446,18 @@
               </button>
             </div>
 
+            <div class="settings-panel" id="settingsReminderPanel" hidden>
+              <button class="settings-back" type="button" data-settings-back>‹ 返回设置</button>
+              <div class="group-head"><span class="group-title">智能提醒</span></div>
+              <div class="sheet-group">
+                <label class="sheet-row"><span class="sheet-label">开启浏览器提醒</span><input type="checkbox" id="reminderEnabled"></label>
+                <label class="sheet-row"><span class="sheet-label">每日提醒时间</span><input type="time" id="reminderTime" value="20:00"></label>
+                <label class="sheet-row"><span class="sheet-label">截止日提醒</span><input type="checkbox" id="reminderDeadline" checked></label>
+                <label class="sheet-row"><span class="sheet-label">免打扰开始</span><input type="time" id="quietStart" value="22:00"></label>
+                <label class="sheet-row"><span class="sheet-label">免打扰结束</span><input type="time" id="quietEnd" value="08:00"></label>
+                <p class="task-mode-hint" id="reminderStatus">提醒在此页面保持打开时运行，需允许浏览器通知。</p>
+              </div>
+            </div>
             <div class="settings-panel" id="settingsNavPanel" hidden>
               <button class="settings-back" type="button" data-settings-back>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
@@ -744,6 +761,25 @@
     <span class="btn-addtask-label">添加任务</span>
   </button>
 
+  <dialog id="adjustmentDialog" class="adjustment-dialog">
+    <form id="adjustmentForm">
+      <h2>补签与请假</h2>
+      <p id="adjustmentTitle"></p>
+      <label class="sheet-row"><span class="sheet-label">日期</span><input type="date" name="day" required></label>
+      <label class="sheet-row"><span class="sheet-label">操作</span>
+        <select name="kind"><option value="makeup">补签记录</option><option value="leave">请假休息</option></select>
+      </label>
+      <label class="sheet-row" id="adjustmentCountField"><span class="sheet-label">完成次数</span>
+        <input name="count" type="number" min="1" max="100" value="1"></label>
+      <label class="sheet-row" id="adjustmentMinutesField"><span class="sheet-label">实际学习分钟</span>
+        <input name="minutes" type="number" min="0" max="1440" value="0"></label>
+      <label class="sheet-row"><span class="sheet-label">原因</span><input name="note" maxlength="240" required placeholder="填写原因"></label>
+      <p class="task-mode-hint" id="adjustmentMessage" role="status"></p>
+      <div id="adjustmentHistory"></div>
+      <footer class="sheet-foot"><button type="button" class="btn-ghost" id="adjustmentClose">关闭</button>
+        <button class="btn-primary" type="submit">保存调整</button></footer>
+    </form>
+  </dialog>
   <div class="modal modal--sheet" id="taskModal" hidden>
     <div class="modal-backdrop" data-close="1"></div>
     <form class="modal-card sheet" id="taskForm" autocomplete="off" novalidate>
@@ -792,6 +828,29 @@
               <span class="sheet-unit">次</span>
             </span>
           </label>
+          <div id="repeatField">
+            <label class="sheet-row"><span class="sheet-label">重复安排</span>
+              <select class="sheet-input" name="repeatType">
+                <option value="daily">每天</option><option value="weekdays">工作日</option>
+                <option value="weekly">指定星期</option><option value="weekquota">每周任意 N 天</option><option value="every">每隔 N 天</option>
+              </select>
+            </label>
+            <div id="repeatWeekdays" hidden>
+              <label><input type="checkbox" value="1" checked>一</label>
+              <label><input type="checkbox" value="2">二</label>
+              <label><input type="checkbox" value="3">三</label>
+              <label><input type="checkbox" value="4">四</label>
+              <label><input type="checkbox" value="5">五</label>
+              <label><input type="checkbox" value="6">六</label>
+              <label><input type="checkbox" value="7">日</label>
+            </div>
+            <label class="sheet-row" id="repeatIntervalField" hidden><span class="sheet-label">间隔天数</span>
+              <input class="sheet-input" name="repeatInterval" type="number" min="2" max="30" value="2">
+            </label>
+            <label class="sheet-row" id="repeatWeekQuotaField" hidden><span class="sheet-label">每周目标天数</span>
+              <input class="sheet-input" name="repeatWeekQuota" type="number" min="1" max="7" value="3">
+            </label>
+          </div>
           <label class="sheet-row" id="minutesField">
             <span class="sheet-label" id="minutesLabel">每天完成多少时间</span>
             <span class="sheet-value">
@@ -1169,8 +1228,8 @@
     <button class="app-notice-close" id="appNoticeClose" type="button" aria-label="关闭提示">×</button>
   </div>
 
-  <script src="auth.js?v=2.2.0"></script>
-  <script src="border-effects.js?v=2.2.0"></script>
-  <script src="app.js?v=2.2.0"></script>
+  <script src="auth.js?v=2.3.0"></script>
+  <script src="border-effects.js?v=2.3.0"></script>
+  <script src="app.js?v=2.3.0"></script>
 </body>
 </html>

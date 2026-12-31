@@ -241,6 +241,15 @@ def init_database():
                 "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
                 ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
             )
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS task_adjustments ("
+                "user_id INT UNSIGNED NOT NULL, task_id VARCHAR(40) NOT NULL, day DATE NOT NULL,"
+                "kind VARCHAR(12) NOT NULL, note VARCHAR(240) NOT NULL DEFAULT '',"
+                "count_units INT NOT NULL DEFAULT 0, minutes INT NOT NULL DEFAULT 0,"
+                "PRIMARY KEY (user_id, task_id, day),"
+                "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+            )
             # AI 教练：会话 / 消息 / 记忆（L1-L4），全部按账号隔离
             cur.execute(
                 "CREATE TABLE IF NOT EXISTS ai_sessions ("
@@ -739,6 +748,20 @@ def progress_stats(cur, uid):
         elif section == "reading" and day == today:
             reading_today += int(row["pages"] or 0)
 
+    cur.execute(
+        "SELECT t.section, a.day, a.kind, a.minutes FROM task_adjustments a JOIN tasks t "
+        "ON t.id = a.task_id AND t.user_id = a.user_id WHERE a.user_id = %s AND a.kind IN ('makeup','partial')", (uid,))
+    for row in cur.fetchall():
+        day = row["day"]
+        if row["section"] == "study":
+            study_minutes += int(row["minutes"] or 0)
+        if row["kind"] == "partial" and not row["minutes"]:
+            continue
+        all_days.add(day)
+        days = study_day_list if row["section"] == "study" else exercise_day_list
+        if day not in days:
+            days.append(day)
+    study_days = len(study_day_list)
     return {
         "levels": experience_levels(cur, uid),
         "studyDays": study_days,
@@ -880,10 +903,27 @@ def clean_repeat_rule(value):
     if m:
         days = sorted({int(x) for x in m.group(1).split(",")})
         return "weekly:" + ",".join(str(d) for d in days)
+    if re.fullmatch(r"weekquota:[1-7]", rule):
+        return rule
     m = re.fullmatch(r"every:([2-9]|1[0-9]|2[0-9]|30)", rule)
     if m:
         return "every:" + m.group(1)
     return ""
+
+
+def scheduled_on(day, start, rule):
+    if not start or day < start:
+        return False
+    if rule == "weekdays":
+        return day.isoweekday() <= 5
+    if str(rule).startswith("weekly:"):
+        return str(day.isoweekday()) in rule[7:].split(",")
+    if str(rule).startswith("every:"):
+        try:
+            return (day - start).days % int(rule[6:]) == 0
+        except (ValueError, ZeroDivisionError):
+            return False
+    return True
 
 
 def clean_steps(value):

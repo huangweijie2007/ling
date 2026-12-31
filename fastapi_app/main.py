@@ -21,7 +21,7 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import FileResponse, RedirectResponse, StreamingResponse
 from starlette.responses import Response as SResponse
 
-from .core.experience import award_progress
+from .core.experience import award_progress, record_units
 from .core.logic import (
     AI_SESSIONS_COLS,
     ASSISTANT_SYSTEM_PROMPT,
@@ -68,6 +68,7 @@ from .core.logic import (
     clean_assistant_actions,
     cleanup_failed_image_turn,
     clean_task,
+    scheduled_on,
     clean_todo_input,
     coach_history,
     coach_memory,
@@ -111,7 +112,7 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="凌时 FastAPI", version="2.2.0", docs_url=None, redoc_url=None,
+app = FastAPI(title="凌时 FastAPI", version="2.3.0", docs_url=None, redoc_url=None,
               openapi_url=None, lifespan=lifespan)
 
 # 与 Flask after_request 等价：文本响应 ≥700 字节做 gzip（level 6）。
@@ -579,7 +580,7 @@ async def api_tasks_get(request: Request):
     try:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT id, section, title, url, days, minutes, unit, per_day, day_count, "
+                "SELECT id, section, title, first_step, duration_feedback, url, days, minutes, unit, per_day, day_count, "
                 "day_count_date, done_dates, mode, done, last_done_at, "
                 "created_at, sort, start_date, end_date, repeat_rule, steps "
                 "FROM tasks WHERE user_id = %s ORDER BY created_at DESC",
@@ -588,6 +589,15 @@ async def api_tasks_get(request: Request):
             for row in cur.fetchall():
                 if row["section"] in data:
                     data[row["section"]].append(task_json(row))
+            cur.execute("SELECT task_id, day, kind, note, count_units, minutes FROM task_adjustments WHERE user_id = %s", (uid,))
+            adjustments = {}
+            for row in cur.fetchall():
+                adjustments.setdefault(row["task_id"], []).append({
+                    "day": row["day"].isoformat(), "kind": row["kind"], "note": row["note"],
+                    "count": row["count_units"], "minutes": row["minutes"]})
+            for items in data.values():
+                for task in items:
+                    task["adjustments"] = adjustments.get(task["id"], [])
             stats = progress_stats(cur, uid)
     except Exception as exc:  # noqa: BLE001
         _LOG.exception("[tasks:get] %s", exc)
@@ -596,6 +606,91 @@ async def api_tasks_get(request: Request):
         conn.close()
 
     return ok({"tasks": data, "stats": stats})
+
+
+@app.post("/api/tasks/{section}/{task_id}/adjustment")
+async def task_adjustment(section: str, task_id: str, request: Request):
+    uid, err = resolve(request)
+    if err:
+        return fail(401, err)
+    if section not in ("study", "exercise"):
+        return fail(404, "分区不存在")
+    try:
+        body = await request.json()
+        day = date.fromisoformat(str(body.get("day", "")))
+        kind = body.get("kind")
+        note = str(body.get("note") or "").strip()[:240]
+        count = int(body.get("count") or 1)
+        minutes = int(body.get("minutes") or 0)
+    except (ValueError, TypeError, AttributeError, OverflowError):
+        return fail(400, "日期格式不正确")
+    if kind not in ("makeup", "leave", "undo") or day > date.today() or not 1 <= count <= 100 or not 0 <= minutes <= 1440:
+        return fail(400, "调整类型或日期无效")
+    if kind != "undo" and not note:
+        return fail(400, "请填写调整原因")
+    conn = connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM users WHERE id = %s FOR UPDATE", (uid,))
+            cur.execute("SELECT * FROM tasks WHERE user_id = %s AND section = %s AND id = %s FOR UPDATE",
+                        (uid, section, task_id))
+            task = cur.fetchone()
+            if not task or task["unit"] != "day":
+                return fail(404, "仅按天任务支持调整")
+            key = day.isoformat()
+            cur.execute("SELECT kind FROM task_adjustments WHERE user_id = %s AND task_id = %s AND day = %s",
+                        (uid, task_id, day))
+            existing = cur.fetchone()
+            dates = [d for d in (task["done_dates"] or "").split(",") if d]
+            if kind == "undo":
+                if not existing:
+                    return fail(409, "没有可撤销的调整")
+                if existing["kind"] == "makeup" and key in dates:
+                    dates.remove(key)
+                    cur.execute("UPDATE tasks SET done = GREATEST(0, done - 1), done_dates = %s WHERE id = %s AND user_id = %s",
+                                (",".join(dates), task_id, uid))
+                cur.execute("DELETE FROM task_adjustments WHERE user_id = %s AND task_id = %s AND day = %s",
+                            (uid, task_id, day))
+            else:
+                start = task["start_date"] or datetime.fromtimestamp(task["created_at"] / 1000).date()
+                end = task["end_date"] or (start + timedelta(days=int(task["days"]) - 1))
+                if existing or key in dates or not start <= day <= end or not scheduled_on(day, start, task["repeat_rule"]):
+                    return fail(409, "该日不在计划内或已有记录")
+                stored_kind = kind
+                if kind == "makeup":
+                    if day >= date.today() or int(task["done"]) >= int(task["days"]):
+                        return fail(409, "只能为未达成目标的历史日期补签")
+                    rule = task["repeat_rule"] or ""
+                    if rule.startswith("weekquota:"):
+                        monday = day - timedelta(days=day.weekday())
+                        sunday = monday + timedelta(days=6)
+                        weekly_count = sum(monday.isoformat() <= d <= sunday.isoformat() for d in dates)
+                        if weekly_count >= int(rule[10:]):
+                            return fail(409, "该周已达到目标天数")
+                    quota = int(task["per_day"] or 1)
+                    if count > quota:
+                        return fail(400, "补签次数超过每日目标")
+                    if count == quota:
+                        dates.append(key)
+                        cur.execute("UPDATE tasks SET done = done + 1, done_dates = %s WHERE id = %s AND user_id = %s",
+                                    (",".join(sorted(dates)), task_id, uid))
+                    else:
+                        stored_kind = "partial"
+                    reward_key = task_id + "/" + key
+                    record_units(cur, uid, section, "checkin", reward_key, 0, count)
+                    if count == quota:
+                        record_units(cur, uid, section, "daily", reward_key, 0, 1)
+                cur.execute("INSERT INTO task_adjustments (user_id, task_id, day, kind, note, count_units, minutes) VALUES (%s,%s,%s,%s,%s,%s,%s)",
+                            (uid, task_id, day, stored_kind, note, count if kind == "makeup" else 0,
+                             minutes if kind == "makeup" and section == "study" else 0))
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001
+        conn.rollback()
+        _LOG.exception("[task:adjustment] %s", exc)
+        return fail(500, "保存调整失败")
+    finally:
+        conn.close()
+    return ok({"ok": True})
 
 
 @app.put("/api/tasks/{section}")
@@ -659,6 +754,9 @@ async def api_tasks_put(section: str, request: Request):
                 "DELETE FROM tasks WHERE user_id = %s AND section = %s",
                 (uid, section),
             )
+            removed_ids = set(old_rows) - {t["id"] for t in cleaned}
+            for removed_id in removed_ids:
+                cur.execute("DELETE FROM task_adjustments WHERE user_id = %s AND task_id = %s", (uid, removed_id))
             if cleaned:
                 cur.executemany(
                     "INSERT INTO tasks (id, user_id, section, title, first_step, duration_feedback, url, days, minutes, unit, "

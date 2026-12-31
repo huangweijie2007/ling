@@ -106,7 +106,8 @@
       doneDates: Array.isArray(t.doneDates)
         ? t.doneDates.filter(function (d) { return typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d); })
         : [],
-      repeatRule: typeof t.repeatRule === "string" ? t.repeatRule : ""
+      repeatRule: typeof t.repeatRule === "string" ? t.repeatRule : "",
+      adjustments: Array.isArray(t.adjustments) ? t.adjustments : []
     };
   }
   /* 给任务的按天完成记录增加 / 移除某一天（YYYY-MM-DD），自动去重 */
@@ -140,7 +141,8 @@
     if (quota > 0 && tt.done < tt.days) {
       return tt.dayCountDate === isoDay(new Date()) && (tt.dayCount || 0) >= quota;
     }
-    return !!tt.lastDoneAt && dayKey(tt.lastDoneAt) === dayKey(Date.now());
+    return tt.doneDates.indexOf(isoDay(new Date())) >= 0 ||
+      (!!tt.lastDoneAt && dayKey(tt.lastDoneAt) === dayKey(Date.now()));
   }
 
   /* 任务计量单位：阅读固定「页」，学习/锻炼可选「天」或「次」 */
@@ -464,8 +466,11 @@
   /* 合并短时间内的多次改动，300ms 后整体提交 */
   function scheduleSync(section) {
     clearTimeout(syncTimers[section]);
-    syncTimers[section] = setTimeout(function () {
-      apiJson("/api/tasks/" + section, {
+    syncTimers[section] = setTimeout(function () { saveTaskSection(section).catch(function () {}); }, 300);
+  }
+  function saveTaskSection(section) {
+      clearTimeout(syncTimers[section]);
+      return apiJson("/api/tasks/" + section, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tasks: tasksCache[section] })
@@ -481,8 +486,8 @@
           key: "tasks-save",
           retry: function () { scheduleSync(section); }
         });
+        throw err;
       });
-    }, 300);
   }
 
   function renderLevels(levels) {
@@ -981,6 +986,12 @@
     }
 
     foot.insertBefore(editBtn, foot.firstChild);
+    if (section !== "reading" && tt.unit === "day") {
+      var adjust = el("button", "btn-edit", "补签 / 请假");
+      adjust.type = "button";
+      adjust.addEventListener("click", function () { openAdjustment(section, t.id); });
+      foot.insertBefore(adjust, foot.firstChild);
+    }
     foot.appendChild(actions);
     card.appendChild(head);
     if (tt.startDate && tt.endDate) {
@@ -1150,9 +1161,28 @@
   }
   /* 任务的日期区间是否覆盖今天：日期是今天，或开始/结束区间包含今天 */
   function taskCoversToday(t) {
-    var sp = calSpan(t);
-    var todayStart = calDayStart(Date.now());
-    return sp.start <= todayStart && todayStart <= sp.end;
+    return taskScheduledOn(t, isoDay(new Date()));
+  }
+  function taskScheduledOn(t, key) {
+    var tt = norm(t), sp = calSpan(t), d = isoDayParse(key);
+    if (!d || d.getTime() < sp.start || d.getTime() > sp.end) return false;
+    if (tt.adjustments.some(function (a) { return a.day === key && a.kind === "leave"; })) return false;
+    var weekday = d.getDay() || 7;
+    if (tt.repeatRule === "weekdays") return weekday <= 5;
+    if (tt.repeatRule.indexOf("weekly:") === 0) return tt.repeatRule.slice(7).split(",").indexOf(String(weekday)) >= 0;
+    if (tt.repeatRule.indexOf("weekquota:") === 0) {
+      if (tt.doneDates.indexOf(key) >= 0) return true;
+      var monday = isoDayAdd(key, 1 - weekday);
+      var count = tt.doneDates.filter(function (k) { return k >= monday && k <= isoDayAdd(monday, 6); }).length;
+      return count < Number(tt.repeatRule.slice(10));
+    }
+    if (tt.repeatRule.indexOf("every:") === 0) {
+      var start = new Date(sp.start);
+      var diff = (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) -
+        Date.UTC(start.getFullYear(), start.getMonth(), start.getDate())) / 86400000;
+      return diff % Number(tt.repeatRule.slice(6)) === 0;
+    }
+    return true;
   }
   /* 旧数据没有按天完成记录时，用 lastDoneAt + done 累计次数回推连续打卡日期，让历史日历显示正确 */
   function backfillTaskDoneDates(t, section) {
@@ -1207,7 +1237,9 @@
         var guard = 0;
         while (cursor.getTime() <= sp.end && guard < 3700) {
           var k = calKey(cursor);
-          var dayDone = finished;
+          if (!taskScheduledOn(t, k)) { cursor.setDate(cursor.getDate() + 1); guard++; continue; }
+          var dayDone = false;
+          if (section === "reading" || perTime) dayDone = !!lastKey && lastKey === k && tt.done > 0;
           if (!dayDone && !perTime) {
             if (doneDates.indexOf(k) >= 0) dayDone = true;
             else if (!doneDates.length && lastKey === k) dayDone = true; // 旧数据兜底
@@ -1679,6 +1711,7 @@
     for (var i = 0; i < arr.length; i++) if (arr[i].id === id) { t = arr[i]; break; }
     var tt = t ? norm(t) : null;
     if (!t) return;
+    if (section !== "reading" && tt.unit === "day" && !taskScheduledOn(t, isoDay(new Date()))) return;
     // 已完成任务只读：不能打卡、加减或撤销
     if (tt.done >= tt.days) return;
 
@@ -1850,6 +1883,29 @@
       b.setAttribute("aria-pressed", on ? "true" : "false");
     });
   }
+  function readRepeatRule() {
+    var type = modal.querySelector('[name="repeatType"]').value;
+    if (type === "weekly") {
+      return "weekly:" + $all("#repeatWeekdays input:checked", modal).map(function (x) { return x.value; }).join(",");
+    }
+    if (type === "weekquota") return "weekquota:" + clamp(parseInt(modal.querySelector('[name="repeatWeekQuota"]').value, 10) || 3, 1, 7);
+    if (type === "every") return "every:" + clamp(parseInt(modal.querySelector('[name="repeatInterval"]').value, 10) || 2, 2, 30);
+    return type;
+  }
+  function showRepeatRule(rule) {
+    var select = modal.querySelector('[name="repeatType"]');
+    var type = rule && rule.indexOf("weekquota:") === 0 ? "weekquota" : rule && rule.indexOf("weekly:") === 0 ? "weekly" :
+      (rule && rule.indexOf("every:") === 0 ? "every" : (rule === "weekdays" ? rule : "daily"));
+    select.value = type;
+    $all("#repeatWeekdays input", modal).forEach(function (x) {
+      x.checked = type === "weekly" ? rule.slice(7).split(",").indexOf(x.value) >= 0 : x.value === "1";
+    });
+    modal.querySelector('[name="repeatInterval"]').value = type === "every" ? rule.slice(6) : "2";
+    modal.querySelector('[name="repeatWeekQuota"]').value = type === "weekquota" ? rule.slice(10) : "3";
+    document.getElementById("repeatWeekQuotaField").hidden = type !== "weekquota";
+    document.getElementById("repeatWeekdays").hidden = type !== "weekly";
+    document.getElementById("repeatIntervalField").hidden = type !== "every";
+  }
 
   /* 写入日期：同步隐藏字段与可见按钮文案 */
   function setDateValue(field, iso) {
@@ -1880,7 +1936,29 @@
     if (!daysInput || !startInput) return;
     var days = parseInt(daysInput.value, 10);
     if (!days || days < 1 || !isoDayParse(startInput.value)) return;
-    setDateValue("endDate", isoDayAdd(startInput.value, days - 1));
+    var rule = readRepeatRule(), count = 0, offset = 0, end = startInput.value;
+    var start = isoDayParse(startInput.value);
+    if (rule.indexOf("weekquota:") === 0) {
+      var quota = Number(rule.slice(10)), needed = days;
+      var first = start, available = 8 - (start.getDay() || 7);
+      needed -= Math.min(needed, quota, available);
+      var weeks = Math.ceil(Math.max(0, needed) / quota);
+      end = isoDayAdd(startInput.value, available - 1 + weeks * 7);
+      setDateValue("endDate", end);
+      syncDateSummary();
+      return;
+    }
+    while (count < days && offset < 300000) {
+      var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset);
+      var wd = d.getDay() || 7;
+      var match = rule === "weekdays" ? wd <= 5 :
+        rule.indexOf("weekly:") === 0 ? rule.slice(7).split(",").indexOf(String(wd)) >= 0 :
+        rule.indexOf("every:") === 0 ? offset % Number(rule.slice(6)) === 0 : true;
+      if (match) count++;
+      end = isoDay(d);
+      offset++;
+    }
+    setDateValue("endDate", end);
     syncDateSummary();
   }
 
@@ -1893,8 +1971,7 @@
     var startInput = modal.querySelector('input[name="startDate"]');
     if (!daysInput || !startInput) return;
     if (!isoDayParse(startInput.value)) return;
-    var days = parseInt(daysInput.value, 10);
-    setDateValue("endDate", isoDayAdd(startInput.value, days >= 1 ? days - 1 : 0));
+    syncEndFromDays();
     syncDateSummary();
   }
 
@@ -2238,6 +2315,7 @@
     var keepValues = !!(opts && opts.keepValues);
     var isReading = section === "reading";
     var dayMode = !isReading && modalUnit !== "times";
+    document.getElementById("repeatField").hidden = !dayMode;
     var perDayInput = modal ? modal.querySelector('input[name="perDay"]') : null;
     var perDayVal = parseInt(perDayInput && perDayInput.value, 10) || 1;
     var timerMode = dayMode;
@@ -2303,6 +2381,7 @@
     setModalFieldsFor(addTargetSection);
     var startDay = isoDay(new Date());
     setDateFields(startDay, startDay);
+    showRepeatRule("daily");
     setDatePanel(false);
     var kicker = document.getElementById("modalKicker");
     if (kicker) kicker.textContent = "新建";
@@ -2336,6 +2415,7 @@
     if (tt.done >= tt.days) return;
 
     editingId = id;
+    showRepeatRule(tt.repeatRule);
     editingSection = section;
     addTargetSection = section;
     modalMode = tt.mode === "countdown" ? "countdown" : (tt.mode === "none" ? "none" : "countup");
@@ -2402,6 +2482,13 @@
     });
 
     var perDayInput = modal.querySelector('input[name="perDay"]');
+    modal.querySelector('[name="repeatType"]').addEventListener("change", function () {
+      showRepeatRule(readRepeatRule());
+      syncEndFromDays();
+    });
+    modal.querySelectorAll("#repeatWeekdays input, [name=repeatInterval], [name=repeatWeekQuota]").forEach(function (x) {
+      x.addEventListener("change", function () { syncEndFromDays(); });
+    });
     if (perDayInput) {
       // 每天次数变化时同步时长字段的文案（每次 / 每天）
       perDayInput.addEventListener("input", function () {
@@ -2493,6 +2580,7 @@
         var startDate = startInput ? startInput.value : "";
         var endDate = endInput ? endInput.value : "";
         var unit = section === "reading" ? "day" : modalUnit;
+        var repeatRule = section !== "reading" && unit === "day" ? readRepeatRule() : "";
         var perDayInput = form.querySelector('input[name="perDay"]');
         var perDay = unit === "day"
           ? clamp(parseInt(perDayInput && perDayInput.value, 10) || 1, 1, 100)
@@ -2504,6 +2592,7 @@
         var needsMinutes = section === "study" && unit !== "times" && modalMode !== "none" && perDay <= 1;
         var url = "";
         var ok = true;
+        if (repeatRule === "weekly:") { ok = false; }
 
         if (!title.value.trim()) { ok = false; title.style.borderColor = "var(--warn)"; }
         if (!days.value || Number(days.value) < 1) { ok = false; days.style.borderColor = "var(--warn)"; }
@@ -2543,6 +2632,7 @@
             target.mode = timed ? modalMode : "none";
             target.unit = unit;
             target.perDay = perDay;
+            target.repeatRule = repeatRule;
             target.dayCount = Math.min(target.dayCount || 0, perDay);
             target.startDate = startDate;
             target.endDate = endDate;
@@ -2563,6 +2653,7 @@
             minutes: timed ? clamp(minutesVal, 1, 1440) : 0,
             unit: unit,
             perDay: perDay,
+            repeatRule: repeatRule,
             dayCount: 0,
             dayCountDate: "",
             mode: timed ? modalMode : "none",
@@ -4106,6 +4197,7 @@
     if (!menu || !navPanel || !bgPanel) return;
     menu.hidden = !!name;
     document.getElementById("settingsBorderPanel").hidden = name !== "border";
+    document.getElementById("settingsReminderPanel").hidden = name !== "reminders";
     document.getElementById("settingsThemePanel").hidden = name !== "theme";
     navPanel.hidden = name !== "nav";
     bgPanel.hidden = name !== "bg";
@@ -7601,6 +7693,148 @@
 
   /* ---------- 启动 ---------- */
   var inited = false;
+  var adjustmentTarget = null;
+  function openAdjustment(section, id) {
+    var task = getTasks(section).find(function (t) { return t.id === id; });
+    if (!task) return;
+    adjustmentTarget = { section: section, id: id };
+    var dialog = document.getElementById("adjustmentDialog");
+    var form = document.getElementById("adjustmentForm");
+    form.reset();
+    form.elements.day.max = isoDay(new Date());
+    form.elements.day.min = task.startDate || isoDay(new Date(task.createdAt));
+    form.elements.day.value = isoDayAdd(isoDay(new Date()), -1);
+    form.elements.count.max = String(task.perDay || 1);
+    form.elements.count.value = String(task.perDay || 1);
+    document.getElementById("adjustmentCountField").style.display = "";
+    document.getElementById("adjustmentMinutesField").style.display = section === "study" ? "" : "none";
+    document.getElementById("adjustmentTitle").textContent = task.title;
+    document.getElementById("adjustmentMessage").textContent = "达到每日次数后累计一天。修改已有调整可先撤销再填写。";
+    var history = document.getElementById("adjustmentHistory");
+    history.replaceChildren();
+    (task.adjustments || []).slice().sort(function (a, b) { return b.day.localeCompare(a.day); }).forEach(function (a) {
+      var row = el("div", "sheet-row");
+      row.appendChild(el("span", "sheet-label", a.day + " · " + (a.kind === "leave" ? "请假" : "补签 " + a.count + " 次") + " · " + a.note));
+      var undo = el("button", "btn-ghost", "撤销");
+      undo.type = "button";
+      undo.addEventListener("click", function () { submitAdjustment(a.day, "undo", ""); });
+      row.appendChild(undo);
+      history.appendChild(row);
+    });
+    if (!dialog.open) dialog.showModal();
+  }
+  function submitAdjustment(day, kind, note, count, minutes) {
+    if (!adjustmentTarget) return;
+    var target = adjustmentTarget;
+    var message = document.getElementById("adjustmentMessage");
+    message.textContent = "正在保存…";
+    var dialog = document.getElementById("adjustmentDialog");
+    dialog.inert = true;
+    saveTaskSection(target.section).then(function () {
+      return apiJson("/api/tasks/" + target.section + "/" + encodeURIComponent(target.id) + "/adjustment", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ day: day, kind: kind, note: note, count: count || 1, minutes: minutes || 0 })
+      });
+    }).then(function () {
+      dialog.close();
+      return loadTasks();
+    }).then(function () {
+      if (tasksLoadState.status === "ready") renderSection(target.section);
+    }).catch(function (err) { message.textContent = err.message || "保存失败"; })
+      .finally(function () { dialog.inert = false; });
+  }
+  function bindAdjustments() {
+    var form = document.getElementById("adjustmentForm");
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      submitAdjustment(form.elements.day.value, form.elements.kind.value, form.elements.note.value.trim(),
+        Number(form.elements.count.value), Number(form.elements.minutes.value));
+    });
+    form.elements.kind.addEventListener("change", function () {
+      var leave = form.elements.kind.value === "leave";
+      document.getElementById("adjustmentCountField").style.display = leave ? "none" : "";
+      if (adjustmentTarget && adjustmentTarget.section === "study")
+        document.getElementById("adjustmentMinutesField").style.display = leave ? "none" : "";
+    });
+    document.getElementById("adjustmentClose").addEventListener("click", function () {
+      document.getElementById("adjustmentDialog").close();
+    });
+  }
+  function initReminders() {
+    var enabled = document.getElementById("reminderEnabled");
+    var time = document.getElementById("reminderTime");
+    var deadline = document.getElementById("reminderDeadline");
+    var start = document.getElementById("quietStart");
+    var end = document.getElementById("quietEnd");
+    var status = document.getElementById("reminderStatus");
+    var key = "ling-reminders-" + (currentUid || "guest");
+    var prefs = { enabled: false, time: "20:00", deadline: true, start: "22:00", end: "08:00", sent: {} };
+    try { Object.assign(prefs, JSON.parse(localStorage.getItem(key) || "{}")); } catch (e) {}
+    function persist() {
+      try { localStorage.setItem(key, JSON.stringify(prefs)); } catch (e) {}
+    }
+    function display() {
+      enabled.checked = !!prefs.enabled;
+      time.value = prefs.time;
+      deadline.checked = !!prefs.deadline;
+      start.value = prefs.start;
+      end.value = prefs.end;
+      status.textContent = "页面保持打开时发送提醒，浏览器通知需要授权。";
+      if (!("Notification" in window)) status.textContent = "当前浏览器不支持系统通知，仍可显示页面内提醒。";
+      else if (Notification.permission === "denied") status.textContent = "浏览器已禁用通知，请在网站权限中开启。页面内提醒仍可使用。";
+    }
+    enabled.addEventListener("change", function () {
+      prefs.enabled = enabled.checked;
+      persist();
+      if (prefs.enabled && "Notification" in window && Notification.permission === "default") {
+        Notification.requestPermission().then(display).catch(display);
+      } else display();
+    });
+    [[time, "time"], [deadline, "deadline"], [start, "start"], [end, "end"]].forEach(function (pair) {
+      pair[0].addEventListener("change", function () {
+        if (pair[0].type === "time" && !pair[0].value) { display(); return; }
+        prefs[pair[1]] = pair[0].type === "checkbox" ? pair[0].checked : pair[0].value;
+        persist();
+      });
+    });
+    function check() {
+      if (!prefs.enabled || !currentUid) return;
+      var now = new Date(), day = isoDay(now);
+      var clock = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+      var quiet = prefs.start === prefs.end ? false : prefs.start < prefs.end ?
+        clock >= prefs.start && clock < prefs.end : clock >= prefs.start || clock < prefs.end;
+      if (quiet) return;
+      if (prefs.sent.day !== day) prefs.sent = { day: day };
+      var pending = [], due = [];
+      ORDER.forEach(function (section) {
+        getTasks(section).forEach(function (task) {
+          var t = norm(task);
+          if (t.done >= t.days) return;
+          if (taskScheduledOn(task, day) && !isDoneToday(task)) pending.push(t.title);
+          if (t.endDate === day && !prefs.sent["due-" + t.id]) due.push(t);
+        });
+      });
+      function announce(message) {
+        showAppNotice(message, { kind: "info", duration: 7000 });
+        if ("Notification" in window && Notification.permission === "granted") {
+          try { new Notification("凌时提醒", { body: message }); } catch (e) {}
+        }
+      }
+      if (clock >= prefs.time && !prefs.sent.daily) {
+        prefs.sent.daily = true;
+        if (pending.length) announce("今日还有 " + pending.length + " 项任务待完成。");
+      }
+      if (prefs.deadline && due.length) {
+        due.forEach(function (t) { prefs.sent["due-" + t.id] = true; });
+        announce("今天到期 " + due.length + " 项：" + due.map(function (t) { return t.title; }).join("、"));
+      }
+      persist();
+    }
+    display();
+    check();
+    setInterval(check, 60000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
+  }
   function init() {
     if (inited) return;
     inited = true;
@@ -7608,6 +7842,8 @@
     restoreTimers();   // 任务已加载完，先把上次未结束的计时恢复成 paused
     applyNavOrder();
     bindTaskModal();
+    bindAdjustments();
+    initReminders();
     bindDatePicker();
     bindTimerModal();
     bindQuit();
