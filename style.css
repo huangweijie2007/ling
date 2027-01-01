@@ -6773,26 +6773,335 @@ body[data-theme="light"] .level-panel { background: rgba(255, 255, 255, .67); }
 .level-bar::-webkit-progress-value { border-radius: 5px; background: var(--accent); }
 .level-bar::-moz-progress-bar { border-radius: 5px; background: var(--accent); }
 .adjustment-dialog {
-  width: min(480px, calc(100vw - 32px));
-  max-height: 85vh;
+  width: min(520px, calc(100vw - 32px));
+  max-height: min(88vh, 760px);
   overflow: auto;
-  color: var(--text, #e2edf5);
-  background: #17212b;
-  border: 1px solid rgba(170, 205, 222, .25);
-  border-radius: 16px;
-  padding: 24px;
+  color: var(--ink);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: 22px;
+  padding: 0;
+  backdrop-filter: blur(28px) saturate(140%);
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  box-shadow: var(--glass-shadow), inset 0 1px 0 rgba(255,255,255,.08);
 }
 .adjustment-dialog::backdrop { background: rgba(0, 0, 0, .55); }
-.adjustment-dialog form { display: grid; gap: 12px; }
-.adjustment-dialog h2, .adjustment-dialog p { margin: 0; }
-.adjustment-dialog input, .adjustment-dialog select,
-#repeatField select, #repeatField input[type="number"],
-#settingsReminderPanel input[type="time"] {
-  color: inherit;
-  background: rgba(100, 140, 160, .12);
-  border: 1px solid rgba(160, 190, 210, .3);
-  border-radius: 6px;
-  padding: 6px;
+.adjustment-dialog form { display: grid; gap: 15px; padding: 24px; }
+.adjustment-head { display: flex; align-items: center; gap: 13px; padding-bottom: 15px; border-bottom: 1px solid var(--glass-border); }
+.adjustment-head > span:nth-child(2) { flex: 1; min-width: 0; }
+.adjustment-icon,.reminder-symbol {
+  display: grid; place-items: center; flex: none; width: 42px; height: 42px;
+  border-radius: 13px; color: var(--accent); background: var(--accent-soft);
 }
-#repeatWeekdays { display: flex; flex-wrap: wrap; gap: 10px; padding: 8px 0; }
-#repeatWeekdays[hidden], #repeatIntervalField[hidden], #repeatWeekQuotaField[hidden], #repeatField[hidden] { display: none; }
+.adjustment-icon svg,.reminder-symbol svg { width: 21px; height: 21px; }
+.adjustment-head small { color: var(--accent); font-size: 11px; letter-spacing: .08em; }
+.adjustment-head h2 { margin: 1px 0 0; font: 600 20px/1.25 var(--font-display); color: var(--ink); }
+.adjustment-head p { margin: 3px 0 0; color: var(--slate); font-size: 12px; }
+.adjustment-x {
+  display: grid; place-items: center; width: 32px; height: 32px; flex: none;
+  border: 1px solid var(--glass-border); border-radius: 50%; color: var(--slate);
+  background: rgba(255,255,255,.035); font-size: 21px; line-height: 1;
+  transition: color 160ms var(--ease), background 160ms var(--ease), transform 160ms var(--ease);
+}
+.adjustment-x:hover { color: var(--ink); background: var(--accent-soft); transform: rotate(90deg); }
+.adjustment-field { display: grid; gap: 6px; min-width: 0; }
+.adjustment-field-label { color: var(--slate); font-size: 12px; font-weight: 550; }
+.adjustment-dialog .sheet-input { min-width: 0; width: 100%; height: 42px; }
+.adjustment-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.adjustment-message { min-height: 19px; color: var(--steel); font-size: 12px; }
+.adjustment-history-wrap { padding: 12px; border-radius: 14px; border: 1px solid var(--glass-border); background: rgba(255,255,255,.025); }
+.adjustment-history-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 5px; }
+.adjustment-history-head strong { font-size: 12px; color: var(--slate); }
+.adjustment-history-head > span { font-size: 11px; color: var(--stone); }
+.adjustment-history { display: grid; gap: 5px; max-height: 138px; overflow: auto; }
+.adjustment-history:empty::after { content: "还没有调整记录"; color: var(--stone); font-size: 12px; padding: 5px 0 2px; }
+.adjustment-history .sheet-row {
+  min-height: 0; padding: 7px 8px; gap: 8px; border: 0; border-radius: 9px;
+  background: rgba(255,255,255,.035); font-size: 11px;
+}
+.adjustment-history .sheet-label { flex: 1; min-width: 0; color: var(--steel); line-height: 1.45; overflow-wrap: anywhere; }
+.adjustment-history .btn-ghost { padding: 4px 8px; color: var(--slate); font-size: 11px; }
+.adjustment-history .btn-ghost:hover { color: var(--accent); }
+.adjustment-actions { display: flex; justify-content: flex-end; gap: 9px; padding-top: 2px; }
+.adjustment-actions .btn-primary,.adjustment-actions .btn-ghost { min-height: 39px; padding: 0 16px; border-radius: 10px; }
+.task .btn-adjust {
+  border-color: color-mix(in srgb,var(--accent) 30%,transparent);
+  color: var(--accent);
+  background: color-mix(in srgb,var(--accent) 8%,transparent);
+}
+.task .btn-adjust svg { width: 13px; height: 13px; }
+.task .btn-adjust:hover {
+  border-color: color-mix(in srgb,var(--accent) 62%,transparent);
+  color: var(--ink);
+  background: color-mix(in srgb,var(--accent) 15%,transparent);
+}
+.task-schedule-badge {
+  display: inline-flex; align-items: center; min-height: 23px; padding: 2px 9px;
+  border: 1px solid var(--glass-border); border-radius: 999px;
+  color: var(--stone); background: rgba(255,255,255,.035);
+  font-size: 10px; letter-spacing: .035em; white-space: nowrap;
+}
+
+#repeatField[hidden], #repeatWeekdays[hidden], #repeatIntervalField[hidden],
+#repeatWeekQuotaField[hidden] { display: none; }
+#repeatField { padding: 2px 0; }
+#repeatField > .sheet-row { min-height: 48px; padding: 9px 14px; }
+#repeatField select.sheet-input { min-width: 145px; height: 36px; border-radius: 9px; }
+#repeatWeekdays {
+  display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 7px;
+  padding: 10px 14px 7px;
+}
+.repeat-day { position: relative; display: grid; place-items: center; min-width: 0; cursor: pointer; }
+.repeat-day input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.repeat-day span {
+  display: grid; place-items: center; width: min(100%,38px); aspect-ratio: 1;
+  border: 1px solid var(--glass-border); border-radius: 50%;
+  color: var(--slate); background: rgba(255,255,255,.035); font-size: 12px;
+  transition: color 160ms var(--ease), background 160ms var(--ease), border-color 160ms var(--ease), transform 160ms var(--ease);
+}
+.repeat-day:hover span { border-color: color-mix(in srgb, var(--accent) 55%, transparent); transform: translateY(-1px); }
+.repeat-day input:checked + span { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 12px var(--accent-soft); }
+.repeat-day input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.repeat-hint { margin: 0; padding: 0 14px 10px; color: var(--stone); font-size: 11px; }
+#repeatIntervalField,#repeatWeekQuotaField { min-height: 48px; padding: 8px 14px; border-top: 1px solid var(--glass-border); }
+#repeatIntervalField input,#repeatWeekQuotaField input { width: 76px; height: 34px; border-radius: 9px; text-align: center; }
+
+.settings-panel--reminders .group-head { margin-bottom: 14px; }
+.reminder-card {
+  overflow: hidden; margin-bottom: 12px; border: 1px solid var(--glass-border);
+  border-radius: var(--r-xl); background: var(--glass-bg);
+  backdrop-filter: blur(18px) saturate(125%); -webkit-backdrop-filter: blur(18px) saturate(125%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.055), var(--glass-shadow);
+  transition: border-color 180ms var(--ease), background-color 180ms var(--ease);
+}
+.reminder-card:hover { border-color: color-mix(in srgb, var(--accent) 34%, var(--glass-border)); }
+.reminder-card-head { display: flex; align-items: center; gap: 12px; padding: 17px 18px; }
+.reminder-card-copy,.reminder-setting-label { display: grid; gap: 3px; min-width: 0; }
+.reminder-card-copy { flex: 1; }
+.reminder-card-copy strong { color: var(--ink); font-size: 14px; font-weight: 600; }
+.reminder-card-copy > span,.reminder-setting-label small { color: var(--stone); font-size: 11px; line-height: 1.5; }
+.reminder-settings-grid { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--glass-border); }
+.reminder-setting {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-width: 0; padding: 14px 18px;
+}
+.reminder-setting + .reminder-setting { border-left: 1px solid var(--glass-border); }
+.reminder-setting-label > span { color: var(--slate); font-size: 12px; font-weight: 550; }
+.reminder-setting input[type="time"],.quiet-time-range input {
+  width: 108px; height: 36px; padding: 0 9px; border: 1px solid var(--glass-border);
+  border-radius: 9px; background: rgba(255,255,255,.045); color: var(--ink);
+  color-scheme: dark; transition: border-color 160ms var(--ease), background 160ms var(--ease);
+}
+body[data-theme="light"] .reminder-setting input[type="time"],body[data-theme="light"] .quiet-time-range input { color-scheme: light; }
+.reminder-setting input[type="time"]:hover,.quiet-time-range input:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--glass-border)); background: var(--accent-soft); }
+.reminder-setting input:focus-visible,.quiet-time-range input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.reminder-switch { position: relative; display: inline-flex; flex: none; width: 42px; height: 24px; cursor: pointer; }
+.reminder-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.reminder-switch > span {
+  position: relative; width: 100%; height: 100%; border: 1px solid var(--glass-border);
+  border-radius: 999px; background: rgba(255,255,255,.09);
+  transition: background 180ms var(--ease), border-color 180ms var(--ease), box-shadow 180ms var(--ease);
+}
+.reminder-switch > span::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px;
+  border-radius: 50%; background: var(--slate); box-shadow: 0 1px 4px rgba(0,0,0,.22);
+  transition: transform 180ms var(--ease), background 180ms var(--ease);
+}
+.reminder-switch input:checked + span { background: var(--accent-soft); border-color: var(--accent); box-shadow: inset 0 0 12px var(--accent-soft); }
+.reminder-switch input:checked + span::after { transform: translateX(18px); background: var(--accent); }
+.reminder-switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 3px; }
+.reminder-card--quiet { display: grid; grid-template-columns: minmax(130px,1fr) minmax(240px,1.5fr); align-items: center; gap: 16px; padding: 16px 18px; }
+.quiet-time-range { display: grid; grid-template-columns: 1fr 14px 1fr; align-items: center; gap: 9px; }
+.quiet-time-range label { display: flex; align-items: center; gap: 8px; color: var(--stone); font-size: 11px; }
+.quiet-time-range input { min-width: 0; width: 100%; }
+.quiet-time-separator { height: 1px; background: var(--glass-border); }
+.reminder-status {
+  display: flex; align-items: flex-start; gap: 8px; margin: 4px 2px 0; padding: 10px 12px;
+  border-left: 2px solid color-mix(in srgb,var(--accent) 60%,transparent);
+  color: var(--stone); font-size: 11px; line-height: 1.55;
+}
+@media (max-width: 680px) {
+  .adjustment-dialog form { gap: 12px; padding: 18px; }
+  .adjustment-detail-grid { gap: 9px; }
+  .task .btn-adjust span { display: inline; font-size: 0; }
+  .task .btn-adjust span::after { content: "调整"; font-size: 10px; }
+  .reminder-settings-grid { grid-template-columns: 1fr; }
+  .reminder-setting + .reminder-setting { border-left: 0; border-top: 1px solid var(--glass-border); }
+  .reminder-card-head { padding: 14px; }
+  .reminder-setting { padding: 12px 14px; }
+  .reminder-card--quiet { grid-template-columns: 1fr; gap: 13px; padding: 14px; }
+}
+@media (max-width: 390px) {
+  .quiet-time-range { grid-template-columns: 1fr; gap: 8px; }
+  .quiet-time-separator { display: none; }
+  .quiet-time-range label { justify-content: space-between; }
+  .adjustment-actions .btn-primary,.adjustment-actions .btn-ghost { padding-inline: 12px; }
+}
+
+/* 任务表单与记录调整 */
+.sheet .task-first-step-input {
+  min-height: 88px;
+  padding: 13px 15px;
+  line-height: 1.65;
+  resize: vertical;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: rgba(255,255,255,.035);
+  transition: border-color 180ms var(--ease), background 180ms var(--ease);
+}
+.sheet .task-first-step-input:hover { border-color: color-mix(in srgb,var(--accent) 45%,var(--glass-border)); }
+body .sheet-group .task-first-step-input:focus {
+  border-color: var(--accent); background: var(--accent-soft); box-shadow: none;
+}
+#repeatField select.sheet-input, .adjustment-dialog select.sheet-input {
+  appearance: none;
+  border: 1px solid color-mix(in srgb,var(--accent) 28%,var(--glass-border));
+  border-radius: 10px;
+  color: var(--ink);
+  background-color: color-mix(in srgb,var(--accent) 7%,transparent);
+  background-image: linear-gradient(45deg,transparent 50%,var(--accent) 50%),
+    linear-gradient(135deg,var(--accent) 50%,transparent 50%);
+  background-size: 5px 5px, 5px 5px;
+  background-position: right 15px center, right 10px center;
+  background-repeat: no-repeat;
+  padding: 0 27px 0 12px;
+  cursor: pointer;
+}
+#repeatField select.sheet-input:hover, .adjustment-dialog select.sheet-input:hover {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+body .sheet-group #repeatField select.sheet-input:focus,
+.adjustment-dialog select.sheet-input:focus-visible {
+  border-color: var(--accent); outline: 2px solid var(--accent-soft); outline-offset: 2px;
+  box-shadow: none;
+}
+.adjustment-dialog .adjustment-field { gap: 7px; }
+.adjustment-dialog .adjustment-field .sheet-input,
+.adjustment-dialog .sheet-date-btn {
+  border: 1px solid var(--glass-border); border-radius: 10px; color: var(--ink);
+  background-color: rgba(255,255,255,.035);
+}
+.adjustment-dialog .adjustment-field select.sheet-input { background-color: color-mix(in srgb,var(--accent) 7%,transparent); }
+.adjustment-dialog .sheet-date-btn { width: 100%; min-height: 42px; padding: 0 12px; justify-content: space-between; }
+.adjustment-dialog .sheet-date-btn:hover { border-color: var(--accent); background-color: var(--accent-soft); }
+.adjustment-dialog .sheet-date-label { color: var(--ink); }
+.adjustment-dialog .sheet-date-icon { color: var(--accent); }
+.adjustment-dialog .adjustment-field-label { font-size: 13px; color: var(--slate); }
+.adjustment-dialog .adjustment-message {
+  padding: 9px 12px; border-left: 2px solid var(--accent);
+  border-radius: 0 8px 8px 0; background: var(--accent-soft);
+  color: var(--slate); line-height: 1.55;
+}
+.adjustment-dialog .adjustment-head { position: relative; }
+.adjustment-dialog .adjustment-head::after {
+  content: ""; position: absolute; left: 0; bottom: -1px; width: 70px; height: 1px; background: var(--accent);
+}
+body[data-palette="dark"] .adjustment-dialog,
+body:not([data-palette])[data-theme="dark"] .adjustment-dialog {
+  border-radius: 16px;
+  border-color: color-mix(in srgb,var(--accent) 40%,var(--glass-border));
+  background: linear-gradient(145deg,rgba(14,24,36,.94),rgba(13,18,29,.88));
+}
+body[data-palette="dark"] .adjustment-dialog .adjustment-head::after {
+  width: 110px; height: 2px; background: linear-gradient(90deg,var(--accent),#c084e8,transparent);
+}
+body[data-palette="dark"] .adjustment-dialog {
+  background:
+    linear-gradient(90deg,var(--accent),transparent) top left / 105px 2px no-repeat,
+    linear-gradient(270deg,#b47bd6,transparent) bottom right / 85px 2px no-repeat,
+    linear-gradient(145deg,rgba(14,24,36,.94),rgba(13,18,29,.88));
+}
+body[data-palette="dark"] .sheet .task-first-step-input {
+  background:
+    linear-gradient(90deg,var(--accent),transparent) top left / 58px 1px no-repeat,
+    rgba(13,23,34,.48);
+  border-color: color-mix(in srgb,var(--accent) 25%,var(--glass-border));
+}
+body[data-palette="dark"] .adjustment-dialog .btn-primary {
+  background: linear-gradient(115deg,var(--accent),#a69bea);
+  color: #101820;
+}
+
+/* 下拉框选中值垂直居中 */
+#repeatField select.sheet-input,
+.adjustment-dialog select.sheet-input {
+  padding-block: 0;
+  line-height: 1.25;
+  vertical-align: middle;
+}
+#repeatField select.sheet-input { height: 38px; }
+.adjustment-dialog select.sheet-input { height: 42px; }
+/* 使用浏览器原生选项菜单，保留主题箭头及输入框样式。 */
+#repeatField select.sheet-input,
+.adjustment-dialog select.sheet-input {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-block;
+  padding: 0 28px 0 12px;
+}
+.adjustment-dialog select.sheet-input { display: block; }
+
+.styled-select { display: inline-flex; min-width: 0; }
+.styled-select-native[hidden] { display: none !important; }
+.adjustment-field .styled-select { display: flex; width: 100%; }
+.styled-select-trigger {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  min-height: 38px; min-width: 145px; padding: 0 12px;
+  border: 1px solid color-mix(in srgb,var(--accent) 35%,var(--glass-border));
+  border-radius: 10px; color: var(--ink);
+  background: color-mix(in srgb,var(--accent) 8%,transparent);
+  font: inherit; font-size: 14px; line-height: 1.3; text-align: left;
+  transition: background 160ms var(--ease), border-color 160ms var(--ease);
+}
+.adjustment-field .styled-select-trigger { width: 100%; min-height: 42px; }
+.styled-select-trigger:hover,.styled-select-trigger[aria-expanded="true"] {
+  border-color: var(--accent); background: var(--accent-soft);
+}
+.styled-select-trigger:focus-visible,.styled-select-option:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.styled-select-arrow {
+  width: 8px; height: 8px; flex: none; margin: -4px 2px 0 0;
+  border-right: 1.5px solid var(--accent); border-bottom: 1.5px solid var(--accent);
+  transform: rotate(45deg); transition: transform 160ms var(--ease);
+}
+.styled-select-trigger[aria-expanded="true"] .styled-select-arrow { transform: rotate(225deg); margin-top: 4px; }
+.styled-select-menu {
+  display: none; position: fixed; inset: auto; margin: 0; z-index: 1000;
+  max-height: min(290px,70vh); overflow: auto; padding: 5px;
+  border: 1px solid color-mix(in srgb,var(--accent) 35%,var(--glass-border));
+  border-radius: 12px; background: var(--glass-bg); color: var(--ink);
+  backdrop-filter: blur(24px) saturate(135%); -webkit-backdrop-filter: blur(24px) saturate(135%);
+  box-shadow: var(--glass-shadow);
+}
+.styled-select-menu.is-open { display: grid; gap: 2px; }
+.styled-select-menu, .todo-select-menu {
+  scrollbar-width: none;
+  scrollbar-gutter: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+.styled-select-menu::-webkit-scrollbar, .todo-select-menu::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.task-today-state {
+  display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px;
+  color: var(--accent); background: var(--accent-soft);
+  border: 1px solid color-mix(in srgb,var(--accent) 35%,transparent);
+  font-size: 11px; line-height: 1.35; white-space: nowrap;
+}
+.task-today-state[hidden] { display: none; }
+.styled-select-option {
+  display: flex; align-items: center; min-height: 36px; padding: 7px 11px;
+  border-radius: 7px; color: var(--slate); font: inherit; font-size: 13px; text-align: left;
+}
+.styled-select-option:hover,.styled-select-option:focus-visible { background: var(--accent-soft); color: var(--ink); }
+.styled-select-option[aria-selected="true"] { color: var(--accent); background: var(--accent-soft); }
+.styled-select-option[aria-selected="true"]::after { content: "✓"; margin-left: auto; padding-left: 10px; }
+body[data-palette="dark"] .styled-select-menu {
+  border-color: color-mix(in srgb,var(--accent) 45%,var(--glass-border));
+  background: linear-gradient(145deg,rgba(15,26,38,.97),rgba(13,19,30,.95));
+}

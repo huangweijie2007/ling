@@ -104,16 +104,19 @@ from .core.logic import (
 from .core.http import fail, json_body, ok
 from .models import CoachIn, LoginIn, RegisterIn, TasksPutIn, TodoCreateIn, TodoUpdateIn
 from .core.session import clear_session, resolve, set_session
+from .features import router as features_router, init_features
 
 @asynccontextmanager
 async def lifespan(_app):
     """启动时确保表结构与迁移就绪（等价原 server.py 的 init_database 调用）。"""
     init_database()
+    init_features()
     yield
 
 
-app = FastAPI(title="凌时 FastAPI", version="2.3.0", docs_url=None, redoc_url=None,
+app = FastAPI(title="凌时 FastAPI", version="2.4.0", docs_url=None, redoc_url=None,
               openapi_url=None, lifespan=lifespan)
+app.include_router(features_router)
 
 # 与 Flask after_request 等价：文本响应 ≥700 字节做 gzip（level 6）。
 # Starlette 的 GZipMiddleware 会自动跳过 text/event-stream，SSE 不受影响。
@@ -676,10 +679,10 @@ async def task_adjustment(section: str, task_id: str, request: Request):
                                     (",".join(sorted(dates)), task_id, uid))
                     else:
                         stored_kind = "partial"
-                    reward_key = task_id + "/" + key
-                    record_units(cur, uid, section, "checkin", reward_key, 0, count)
                     if count == quota:
-                        record_units(cur, uid, section, "daily", reward_key, 0, 1)
+                        record_units(cur, uid, section, "daily", task_id + "/" + key, 0, 1)
+                        if int(task["done"]) + 1 >= int(task["days"]):
+                            record_units(cur, uid, section, "finish", task_id, 0, 1)
                 cur.execute("INSERT INTO task_adjustments (user_id, task_id, day, kind, note, count_units, minutes) VALUES (%s,%s,%s,%s,%s,%s,%s)",
                             (uid, task_id, day, stored_kind, note, count if kind == "makeup" else 0,
                              minutes if kind == "makeup" and section == "study" else 0))

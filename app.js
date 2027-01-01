@@ -10,10 +10,11 @@
     reading:  { label: "阅读", hue: 155, unit: "页", tasks: true },
     todo:     { label: "待办", hue: 8, unit: "项", tasks: false },
     quit:     { label: "坚持", hue: 268, unit: "个", tasks: false },
-    assistant:{ label: "AI 助手", hue: 190, unit: "条", tasks: false }
+    assistant:{ label: "AI 助手", hue: 190, unit: "条", tasks: false },
+    hub:      { label: "成长中心", hue: 270, unit: "项", tasks: false }
   };
   var ORDER = ["study", "exercise", "reading"];
-  var NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "assistant"];
+  var NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "assistant", "hub"];
   var navOrder = NAV_SECTIONS.slice();
   var navHidden = [];
   var settingsLoaded = false;
@@ -138,9 +139,7 @@
     if (tt.unit === "times" && tt.done < tt.days) return false;
     // 每天多次：必须完成当天全部次数，避免旧的打卡时间被误判为今日完成
     var quota = dayQuota(tt);
-    if (quota > 0 && tt.done < tt.days) {
-      return tt.dayCountDate === isoDay(new Date()) && (tt.dayCount || 0) >= quota;
-    }
+    if (quota > 0) return todayQuotaCount(tt) >= quota;
     return tt.doneDates.indexOf(isoDay(new Date())) >= 0 ||
       (!!tt.lastDoneAt && dayKey(tt.lastDoneAt) === dayKey(Date.now()));
   }
@@ -177,6 +176,7 @@
   }
 
   function todayQuotaCount(tt) {
+    if (Array.isArray(tt.doneDates) && tt.doneDates.indexOf(isoDay(new Date())) >= 0) return Math.max(1, tt.perDay || 1);
     return tt.dayCountDate === isoDay(new Date()) ? Math.max(0, tt.dayCount || 0) : 0;
   }
 
@@ -507,8 +507,6 @@
           row = template.content.firstElementChild.cloneNode(true);
           panel.appendChild(row);
         }
-        // 较早的请求可能最后返回。已经确认的经验只增不减。
-        if (Number(row.dataset.xp) > data.xp) return;
         row.dataset.xp = data.xp;
         var label = key === "total" ? "总等级" : SECTIONS[section].label + "等级";
         row.querySelector(".level-name").textContent = label;
@@ -842,7 +840,7 @@
   function startButtonLabel(tt, section, hasTimer) {
     if (tt.done >= tt.days) return "已完成";
     if (hasTimer) return "继续";
-    if (section !== "reading" && isDoneToday(tt)) return "今日已打卡";
+    if (section !== "reading" && isDoneToday(tt)) return "今日已完成";
     if (!isTimedTask(tt, section)) return "完成";
     return "开始";
   }
@@ -858,6 +856,7 @@
     var todayQuota = quota ? todayQuotaCount(tt) : 0;
     var quotaTimed = quota > 0 && section === "study" && tt.mode !== "none" && tt.minutes > 0;
     var timed = isTimedTask(tt, section);
+    var scheduledToday = section === "reading" || tt.unit === "times" || taskScheduledOn(t, isoDay(new Date()));
 
     var card = el("article", "task" + (done ? " is-done" : ""));
     card.dataset.id = t.id;
@@ -866,6 +865,7 @@
     head.appendChild(el("h3", "task-title", tt.title));
     var dl = deadlineInfo(t, unit);
     head.appendChild(el("span", "task-deadline " + dl.cls, dl.text));
+    if (!scheduledToday) head.appendChild(el("span", "task-schedule-badge", "今日休息"));
 
     var urlNode = null;
     if (tt.url) {
@@ -913,6 +913,9 @@
       todayCount.appendChild(document.createTextNode("/" + quota + " "));
       todayCount.appendChild(el("em", null, quotaWord));
       todayItem.appendChild(todayCount);
+      var todayState = el("span", "task-today-state", "今日已完成");
+      todayState.hidden = todayQuota < quota;
+      todayItem.appendChild(todayState);
 
       meter.appendChild(dayItem);
       meter.appendChild(todayItem);
@@ -955,6 +958,7 @@
       } else if (quota && todayQuota >= quota) {
         plus.disabled = true;
       }
+      if (!scheduledToday) { minus.disabled = true; plus.disabled = true; }
       bindPageHold(section, t.id, plus);
       pages.appendChild(minus);
       pages.appendChild(plus);
@@ -969,6 +973,11 @@
       start.dataset.start = t.id;
       if (done || (doneToday && !hasTimer)) start.disabled = true;
       if (doneToday && !done && !hasTimer) start.classList.add("is-waiting");
+      if (!scheduledToday && !done) {
+        start.textContent = "今日休息";
+        start.disabled = true;
+        start.title = "该任务今天不在重复安排中";
+      }
       actions.appendChild(start);
     }
 
@@ -987,8 +996,11 @@
 
     foot.insertBefore(editBtn, foot.firstChild);
     if (section !== "reading" && tt.unit === "day") {
-      var adjust = el("button", "btn-edit", "补签 / 请假");
+      var adjust = el("button", "btn-edit btn-adjust");
       adjust.type = "button";
+      adjust.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4m8-4v4M3 10h18"/><rect x="3" y="4" width="18" height="17" rx="3"/><path d="m9 15 2 2 4-4"/></svg><span>补签 / 请假</span>';
+      adjust.title = "补签历史记录或登记请假";
+      adjust.setAttribute("aria-label", "补签或请假");
       adjust.addEventListener("click", function () { openAdjustment(section, t.id); });
       foot.insertBefore(adjust, foot.firstChild);
     }
@@ -1727,7 +1739,7 @@
       t.perDay = quota;
       t.dayCount = next;
       t.dayCountDate = today;
-      var countedToday = !!tt.lastDoneAt && dayKey(tt.lastDoneAt) === dayKey(Date.now());
+      var countedToday = isDoneToday(tt);
       if (next >= quota && !countedToday && tt.done < tt.days) {
         t.done = tt.done + 1;
         t.lastDoneAt = Date.now();
@@ -1746,6 +1758,8 @@
         if (qb) qb.textContent = String(t.done);
         var qt = qcard.querySelector('[data-meter="today"] .task-count b');
         if (qt) qt.textContent = String(next);
+        var state = qcard.querySelector(".task-today-state");
+        if (state) state.hidden = next < quota;
         var qfills = qcard.querySelectorAll(".task-meter .ring-fill");
         if (qfills[0]) qfills[0].style.strokeDashoffset = CIRC * (1 - pct(t) / 100);
         if (qfills[1]) qfills[1].style.strokeDashoffset = CIRC * (1 - Math.min(1, next / quota));
@@ -1829,7 +1843,7 @@
           btn.disabled = true;
           btn.classList.remove("is-waiting");
         } else if (dailyOnce && isDoneToday(t)) {
-          btn.textContent = "今日已打卡";
+          btn.textContent = "今日已完成";
           btn.disabled = true;
           btn.classList.add("is-waiting");
         }
@@ -1897,6 +1911,7 @@
     var type = rule && rule.indexOf("weekquota:") === 0 ? "weekquota" : rule && rule.indexOf("weekly:") === 0 ? "weekly" :
       (rule && rule.indexOf("every:") === 0 ? "every" : (rule === "weekdays" ? rule : "daily"));
     select.value = type;
+    syncStyledSelect(select);
     $all("#repeatWeekdays input", modal).forEach(function (x) {
       x.checked = type === "weekly" ? rule.slice(7).split(",").indexOf(x.value) >= 0 : x.value === "1";
     });
@@ -2053,6 +2068,10 @@
       if (d.getMonth() !== month) btn.classList.add("is-out");
       if (iso === todayIso) btn.classList.add("is-today");
       if (iso === dp.selected) btn.classList.add("is-selected");
+      if (dp.field === "adjustmentDate") {
+        var dayInput = document.querySelector('#adjustmentForm input[name="day"]');
+        if (dayInput && (iso < dayInput.dataset.min || iso > isoDay(new Date()))) btn.disabled = true;
+      }
       pane.appendChild(btn);
     }
   }
@@ -2132,6 +2151,14 @@
   function dpChoose(iso) {
     if (!iso) return;
     var field = dp.field;
+    if (field === "adjustmentDate") {
+      var dayInput = document.querySelector('#adjustmentForm input[name="day"]');
+      if (!dayInput || iso < dayInput.dataset.min || iso > isoDay(new Date())) return;
+      dayInput.value = iso;
+      document.getElementById("adjustmentDateLabel").textContent = iso.replace(/-/g, ".");
+      closeDatePicker();
+      return;
+    }
     if (field === "todoDate") {
       todoDate = iso;
       syncTodoDateUI();
@@ -2148,7 +2175,7 @@
     var root = dpRoot();
     if (!root || !modal) return;
     dp.field = field;
-    var input = field === "todoDate"
+    var input = field === "adjustmentDate" ? document.querySelector('#adjustmentForm input[name="day"]') : field === "todoDate"
       ? document.querySelector('#todoForm input[name="date"]')
       : modal.querySelector('input[name="' + field + '"]');
     dp.selected = input ? input.value : "";
@@ -2157,7 +2184,7 @@
     dp.month = base.getMonth();
     var title = document.getElementById("dpTitle");
     if (title) {
-      title.textContent = field === "todoDate" ? "待办日期" : (field === "endDate" ? "结束时间" : "开始时间");
+      title.textContent = field === "adjustmentDate" ? "调整日期" : field === "todoDate" ? "待办日期" : (field === "endDate" ? "结束时间" : "开始时间");
     }
     var clear = document.getElementById("dpClear");
     if (clear) clear.hidden = field !== "todoDate";
@@ -2171,6 +2198,8 @@
   function closeDatePicker() {
     var root = dpRoot();
     if (!root || root.hidden) return;
+    var restoreAdjustment = dp.field === "adjustmentDate";
+    dp.field = "";
     root.classList.remove("is-open");
     clearTimeout(dp.pageTimer);
     dp.animating = false;
@@ -2180,6 +2209,7 @@
       if (!root.classList.contains("is-open")) {
         root.hidden = true;
         syncModalOpen();
+        if (restoreAdjustment) document.getElementById("adjustmentDialog").showModal();
       }
     }, 240);
     syncModalOpen();
@@ -2457,6 +2487,7 @@
 
   function closeTaskModal() {
     if (!modal) return;
+    closeStyledSelect();
     editingId = null;
     editingSection = null;
     modal.classList.remove("is-open");
@@ -2807,6 +2838,7 @@
   }
 
   function settleSection(name, isSection) {
+    if (name === "hub" && window.LingFeatures) window.LingFeatures.open();
     if (isSection && SECTIONS[name].tasks) renderSection(name);
     if (name === "quit") loadQuit();
     if (name === "todo") renderTodos();
@@ -2856,7 +2888,7 @@
     var addBtn = document.getElementById("addTaskBtn");
     if (addBtn) {
       var addLabel = name === "todo" ? "添加待办" : "添加任务";
-      addBtn.classList.toggle("is-hidden", name === "settings" || name === "account" || name === "assistant");
+      addBtn.classList.toggle("is-hidden", name === "settings" || name === "account" || name === "assistant" || name === "hub");
       addBtn.setAttribute("aria-label", addLabel);
       addBtn.title = addLabel;
       var addText = addBtn.querySelector(".btn-addtask-label");
@@ -7686,9 +7718,20 @@
     document.addEventListener("keydown", function (e) {
       if (e.key === "Escape" && !modal.hidden) closeTodoModal();
     });
-    document.addEventListener("click", function (e) {
-      if (!e.target.closest(".todo-field-select")) closeTodoSelect();
-    });
+    // 在捕获阶段处理，避免弹窗内部拦截点击后菜单仍保持打开。
+    function closeSelectOutside(e) {
+      var open = document.querySelector(".todo-field-select.is-open");
+      if (open && !open.contains(e.target)) closeTodoSelect();
+    }
+    document.addEventListener("pointerdown", closeSelectOutside, true);
+    document.addEventListener("focusin", closeSelectOutside, true);
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape" || !document.querySelector(".todo-field-select.is-open")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeTodoSelect(true);
+    }, true);
+    window.addEventListener("blur", function () { closeTodoSelect(); });
   }
 
   /* ---------- 启动 ---------- */
@@ -7701,9 +7744,10 @@
     var dialog = document.getElementById("adjustmentDialog");
     var form = document.getElementById("adjustmentForm");
     form.reset();
-    form.elements.day.max = isoDay(new Date());
-    form.elements.day.min = task.startDate || isoDay(new Date(task.createdAt));
-    form.elements.day.value = isoDayAdd(isoDay(new Date()), -1);
+    syncStyledSelect(form.elements.kind);
+    form.elements.day.dataset.min = task.startDate || isoDay(new Date(task.createdAt));
+    form.elements.day.value = [isoDayAdd(isoDay(new Date()), -1), form.elements.day.dataset.min].sort().pop();
+    document.getElementById("adjustmentDateLabel").textContent = form.elements.day.value.replace(/-/g, ".");
     form.elements.count.max = String(task.perDay || 1);
     form.elements.count.value = String(task.perDay || 1);
     document.getElementById("adjustmentCountField").style.display = "";
@@ -7745,6 +7789,10 @@
   }
   function bindAdjustments() {
     var form = document.getElementById("adjustmentForm");
+    document.getElementById("adjustmentDateBtn").addEventListener("click", function () {
+      document.getElementById("adjustmentDialog").close();
+      openDatePicker("adjustmentDate");
+    });
     form.addEventListener("submit", function (e) {
       e.preventDefault();
       submitAdjustment(form.elements.day.value, form.elements.kind.value, form.elements.note.value.trim(),
@@ -7757,6 +7805,9 @@
         document.getElementById("adjustmentMinutesField").style.display = leave ? "none" : "";
     });
     document.getElementById("adjustmentClose").addEventListener("click", function () {
+      document.getElementById("adjustmentDialog").close();
+    });
+    document.getElementById("adjustmentCancel").addEventListener("click", function () {
       document.getElementById("adjustmentDialog").close();
     });
   }
@@ -7835,6 +7886,128 @@
     setInterval(check, 60000);
     document.addEventListener("visibilitychange", function () { if (!document.hidden) check(); });
   }
+  var styledOpen = null;
+  function syncStyledSelect(select) {
+    if (!select || !select._styledSelect) return;
+    var ui = select._styledSelect;
+    ui.value.textContent = select.options[select.selectedIndex] ? select.options[select.selectedIndex].textContent : "";
+    Array.prototype.forEach.call(ui.menu.children, function (item) {
+      item.setAttribute("aria-selected", item.dataset.value === select.value ? "true" : "false");
+    });
+  }
+  function closeStyledSelect(focusBack) {
+    if (!styledOpen) return;
+    var ui = styledOpen;
+    styledOpen = null;
+    if (ui.menu.hidePopover) {
+      try { ui.menu.hidePopover(); } catch (e) {}
+    }
+    ui.menu.classList.remove("is-open");
+    ui.trigger.setAttribute("aria-expanded", "false");
+    if (focusBack) ui.trigger.focus({ preventScroll: true });
+  }
+  function initStyledSelects() {
+    document.querySelectorAll('#repeatField select, #adjustmentForm select').forEach(function (select, index) {
+      var host = document.createElement("span");
+      host.className = "styled-select";
+      select.parentNode.insertBefore(host, select);
+      host.appendChild(select);
+      select.hidden = true;
+      select.classList.add("styled-select-native");
+      var trigger = document.createElement("button");
+      trigger.type = "button";
+      trigger.className = "styled-select-trigger";
+      trigger.setAttribute("aria-haspopup", "listbox");
+      trigger.setAttribute("aria-expanded", "false");
+      var value = document.createElement("span");
+      trigger.appendChild(value);
+      var arrow = document.createElement("span");
+      arrow.className = "styled-select-arrow";
+      arrow.setAttribute("aria-hidden", "true");
+      trigger.appendChild(arrow);
+      host.appendChild(trigger);
+      var menu = document.createElement("div");
+      menu.className = "styled-select-menu";
+      menu.id = "styledSelectMenu" + index;
+      menu.setAttribute("role", "listbox");
+      menu.setAttribute("popover", "manual");
+      trigger.setAttribute("aria-controls", menu.id);
+      host.appendChild(menu);
+      var ui = { host: host, trigger: trigger, menu: menu, value: value, select: select };
+      select._styledSelect = ui;
+      Array.prototype.forEach.call(select.options, function (option) {
+        var item = document.createElement("button");
+        item.type = "button";
+        item.className = "styled-select-option";
+        item.setAttribute("role", "option");
+        item.dataset.value = option.value;
+        item.textContent = option.textContent;
+        item.disabled = option.disabled;
+        item.addEventListener("click", function (e) {
+          e.preventDefault();
+          var changed = select.value !== item.dataset.value;
+          select.value = item.dataset.value;
+          syncStyledSelect(select);
+          closeStyledSelect(true);
+          if (changed) select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        menu.appendChild(item);
+      });
+      function open() {
+        closeStyledSelect();
+        styledOpen = ui;
+        syncStyledSelect(select);
+        var rect = trigger.getBoundingClientRect();
+        menu.style.width = Math.max(150, rect.width) + "px";
+        menu.classList.add("is-open");
+        if (menu.showPopover) menu.showPopover();
+        var height = menu.getBoundingClientRect().height;
+        var top = rect.bottom + 6;
+        if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 6);
+        menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 8)) + "px";
+        menu.style.top = top + "px";
+        trigger.setAttribute("aria-expanded", "true");
+        var current = menu.querySelector('[aria-selected="true"]') || menu.firstElementChild;
+        if (current) current.focus({ preventScroll: true });
+      }
+      trigger.addEventListener("click", function (e) {
+        e.preventDefault();
+        if (styledOpen === ui) closeStyledSelect();
+        else open();
+      });
+      trigger.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); open(); }
+      });
+      menu.addEventListener("keydown", function (e) {
+        var items = Array.from(menu.querySelectorAll("button:not(:disabled)"));
+        var i = items.indexOf(document.activeElement);
+        if (e.key === "Tab") { closeStyledSelect(true); return; }
+        if (["ArrowDown", "ArrowUp", "Home", "End"].indexOf(e.key) < 0) return;
+        e.preventDefault();
+        var next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1 :
+          (i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+        if (items[next]) items[next].focus({ preventScroll: true });
+      });
+      select.addEventListener("change", function () { syncStyledSelect(select); });
+      syncStyledSelect(select);
+    });
+    function outside(e) {
+      if (styledOpen && !styledOpen.host.contains(e.target)) closeStyledSelect();
+    }
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("focusin", outside, true);
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && styledOpen) {
+        e.preventDefault(); e.stopPropagation(); closeStyledSelect(true);
+      }
+    }, true);
+    document.addEventListener("scroll", function (e) {
+      if (styledOpen && !styledOpen.menu.contains(e.target)) closeStyledSelect();
+    }, true);
+    window.addEventListener("resize", function () { closeStyledSelect(); });
+    window.addEventListener("blur", function () { closeStyledSelect(); });
+    document.addEventListener("close", function () { closeStyledSelect(); }, true);
+  }
   function init() {
     if (inited) return;
     inited = true;
@@ -7843,6 +8016,7 @@
     applyNavOrder();
     bindTaskModal();
     bindAdjustments();
+    initStyledSelects();
     initReminders();
     bindDatePicker();
     bindTimerModal();

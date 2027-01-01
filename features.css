@@ -1,0 +1,36 @@
+.feature-body { --accent: var(--sample-line, var(--study)); }
+.feature-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.feature-tabs button,.feature-actions button {
+  padding: 9px 15px; border: 1px solid var(--glass-border); border-radius: 10px;
+  color: var(--slate); background: var(--glass-bg); transition: border-color 160ms, background 160ms;
+}
+.feature-tabs button[aria-selected="true"],.feature-tabs button:hover,.feature-actions button:hover {
+  color: var(--accent); border-color: var(--accent); background: var(--accent-soft);
+}
+.feature-card {
+  padding: clamp(16px,2vw,26px); margin: 0 0 16px; border: 1px solid var(--glass-border);
+  border-radius: var(--r-xl); background: var(--glass-bg); box-shadow: var(--glass-shadow);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+}
+.feature-card header { margin-bottom: 16px; }
+.feature-card h2 { font-size: 19px; color: var(--ink); margin: 0 0 4px; }
+.feature-card p,.feature-status { color: var(--slate); font-size: 13px; margin: 0; }
+.feature-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(110px,1fr)); gap: 10px; }
+.feature-metrics > div { display: grid; gap: 5px; padding: 13px; border: 1px solid var(--glass-border); border-radius: 12px; }
+.feature-metrics small { color: var(--slate); }
+.feature-metrics strong { color: var(--ink); font-size: 24px; }
+.feature-actions,.heat-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.heat-controls { justify-content: space-between; color: var(--slate); font-size: 12px; margin-bottom: 12px; }
+.heat-controls input,.feature-card input,.feature-card textarea,.feature-card select {
+  border: 1px solid var(--glass-border); border-radius: 9px; padding: 8px 10px;
+  background: rgba(127,127,127,.08); color: var(--ink);
+}
+.heat-controls input { width: 85px; }
+.heat-scroll { overflow-x: auto; padding-bottom: 4px; }
+.heat-grid { display: grid; grid-template-rows: repeat(7,12px); grid-auto-flow: column; grid-auto-columns: 12px; gap: 4px; width: max-content; }
+.heat-cell,.heat-empty { display: inline-block; width: 12px; height: 12px; border-radius: 3px; }
+.heat-0 { background: rgba(127,127,127,.16); }
+.heat-1 { background: color-mix(in srgb,var(--accent) 30%,transparent); }
+.heat-2 { background: color-mix(in srgb,var(--accent) 55%,transparent); }
+.heat-3,.heat-4 { background: var(--accent); }
+.feature-status { margin: 8px 0; }

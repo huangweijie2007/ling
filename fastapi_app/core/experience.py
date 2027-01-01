@@ -15,8 +15,11 @@ def experience_levels(cur, uid):
         "SELECT section, kind, SUM(earned) AS units FROM task_experience "
         "WHERE user_id = %s GROUP BY section, kind", (uid,))
     totals = dict(total=0, study=0, exercise=0, reading=0)
-    weights = {"checkin": (1, 1), "daily": (5, 2), "book": (10, 5)}
+    # 旧版 checkin 按每次点击发奖，历史记录不再计入等级。
+    weights = {"finish": (1, 1), "daily": (5, 2), "book": (10, 5)}
     for row in cur.fetchall():
+        if row["kind"] not in weights:
+            continue
         module, overall = weights[row["kind"]]
         units = int(row["units"])
         totals[row["section"]] += module * units
@@ -37,27 +40,21 @@ def record_units(cur, uid, section, kind, key, before, after):
 def award_progress(cur, uid, section, previous, tasks, today):
     for task in tasks:
         old = previous.get(task["id"], {})
-        before, after = old.get("done", 0), task["done"]
+        before, after = int(old.get("done") or 0), int(task["done"] or 0)
         key = task["id"]
+        if after <= before:
+            continue
         if section == "reading":
-            if before < after and after >= task["days"]:
+            if after >= task["days"]:
                 record_units(cur, uid, section, "book", key, 0, 1)
             continue
         daily = task.get("unit") != "times"
-        quota = task.get("per_day", 1)
         if daily:
-            if quota > 1:
-                if not task.get("day_count_date"):
-                    continue
-                day = str(task["day_count_date"])
-                before = old.get("day_count", 0) if str(old.get("day_count_date")) == day else 0
-                after = task["day_count"]
-            else:
-                stamp = task.get("last_done_at")
+            # done 只在当天配额达标时增加，单次点击不结算经验。
+            stamp = task.get("last_done_at")
+            day = str(task.get("day_count_date") or "") if int(task.get("per_day") or 1) > 1 else ""
+            if not day:
                 day = datetime.fromtimestamp(stamp / 1000).date().isoformat() if stamp else today.isoformat()
-                before, after = 0, int(after > before)
-            key += "/" + day
-        if after > before:
-            record_units(cur, uid, section, "checkin", key, before, after)
-            if daily and before < quota <= after:
-                record_units(cur, uid, section, "daily", key, 0, 1)
+            record_units(cur, uid, section, "daily", key + "/" + day, 0, 1)
+        if after >= task["days"]:
+            record_units(cur, uid, section, "finish", key, 0, 1)

@@ -87,7 +87,7 @@ ASSISTANT_SYSTEM_PROMPT = (
 
 SECTIONS = {"study", "exercise", "reading"}
 MODES = {"countup", "countdown", "none"}
-NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "assistant"]
+NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "assistant", "hub"]
 BORDER_EFFECTS = {"orbit", "spectrum", "soft", "particles", "nebula", "neon"}
 THEMES = {"dark": "暗色", "light": "亮色", "grove": "林间苔影", "dusk": "暮紫星云",
           "linen": "琥珀手札", "harbor": "海盐蓝调"}
@@ -239,7 +239,13 @@ def init_database():
                 "peak INT NOT NULL, earned INT NOT NULL,"
                 "PRIMARY KEY (user_id,section,kind,reward_key),"
                 "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
-                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            )
+            # 为旧版已完成的学习和锻炼卡片补记一次完成奖励。
+            cur.execute(
+                "INSERT IGNORE INTO task_experience (user_id, section, kind, reward_key, peak, earned) "
+                "SELECT user_id, section, 'finish', id, 1, 1 FROM tasks "
+                "WHERE section IN ('study','exercise') AND done >= days"
             )
             cur.execute(
                 "CREATE TABLE IF NOT EXISTS task_adjustments ("
@@ -248,7 +254,7 @@ def init_database():
                 "count_units INT NOT NULL DEFAULT 0, minutes INT NOT NULL DEFAULT 0,"
                 "PRIMARY KEY (user_id, task_id, day),"
                 "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
-                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
             )
             # AI 教练：会话 / 消息 / 记忆（L1-L4），全部按账号隔离
             cur.execute(
@@ -750,7 +756,8 @@ def progress_stats(cur, uid):
 
     cur.execute(
         "SELECT t.section, a.day, a.kind, a.minutes FROM task_adjustments a JOIN tasks t "
-        "ON t.id = a.task_id AND t.user_id = a.user_id WHERE a.user_id = %s AND a.kind IN ('makeup','partial')", (uid,))
+        "ON t.id COLLATE utf8mb4_unicode_ci = a.task_id COLLATE utf8mb4_unicode_ci "
+        "AND t.user_id = a.user_id WHERE a.user_id = %s AND a.kind IN ('makeup','partial')", (uid,))
     for row in cur.fetchall():
         day = row["day"]
         if row["section"] == "study":

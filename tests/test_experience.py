@@ -20,13 +20,12 @@ class ExperienceTests(unittest.TestCase):
         tasks = [dict(id=k, days=2, done=1, unit="day", per_day=12,
                       day_count=12, day_count_date=today) for k in ("a", "b")]
         yesterday = dict(tasks[0], day_count_date=date(2026, 12, 29))
-        previous = {"a": dict(tasks[0], done=0, day_count=11), "b": yesterday}
+        previous = {"a": dict(tasks[0], done=0, day_count=11), "b": dict(yesterday, done=0)}
         for section in ("study", "exercise"):
             record.reset_mock()
             award_progress(None, 5, section, previous, tasks, today)
             self.assertEqual([c.args[3:] for c in record.call_args_list], [
-                ("checkin", "a/2026-12-30", 11, 12), ("daily", "a/2026-12-30", 0, 1),
-                ("checkin", "b/2026-12-30", 0, 12), ("daily", "b/2026-12-30", 0, 1)])
+                ("daily", "a/2026-12-30", 0, 1), ("daily", "b/2026-12-30", 0, 1)])
             record.reset_mock()
             award_progress(None, 5, section, {t["id"]: t for t in tasks}, tasks, today)
             record.assert_not_called()
@@ -43,8 +42,9 @@ class ExperienceTests(unittest.TestCase):
         cursor = Mock()
         cursor.fetchall.return_value = [
             dict(section="study", kind="checkin", units=12),
+            dict(section="study", kind="finish", units=1),
             dict(section="study", kind="daily", units=1),
             dict(section="reading", kind="book", units=2)]
         levels = experience_levels(cursor, 5)
         self.assertEqual([levels[k]["xp"] for k in ("study", "exercise", "reading", "total")],
-                         [17, 0, 20, 24])
+                         [6, 0, 20, 13])
