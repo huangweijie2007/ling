@@ -46,3 +46,10 @@
 .feature-record button,#planPreview > button {
   padding: 8px 12px; border: 1px solid var(--glass-border); border-radius: 9px; color: var(--slate);
 }
+.growth-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(210px,100%),1fr)); gap: 12px; }
+.growth-tile { border: 1px solid var(--glass-border); border-radius: 14px; padding: 16px; background: rgba(127,127,127,.055); display: grid; align-content: start; gap: 10px; }
+.growth-tile:hover { background: rgba(127,127,127,.10); }
+.growth-tile h3 { color: var(--ink); font-size: 16px; margin: 0; }
+.growth-tile small { color: var(--slate); }
+.growth-tile progress { width: 100%; height: 6px; accent-color: var(--accent); }
+.feature-body button:disabled { opacity: .5; cursor: default; }
