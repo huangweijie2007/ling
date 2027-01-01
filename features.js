@@ -3,6 +3,7 @@
   "use strict";
   var tab = "overview", year = new Date().getFullYear();
   var tabs = [{ id: "overview", name: "数据中心" }, { id: "backup", name: "备份恢复" }];
+  var renderers = {};
   var content = function () { return document.getElementById("featureContent"); };
   var status = function (s) { document.getElementById("featureStatus").textContent = s || ""; };
   var esc = function (s) {
@@ -75,6 +76,7 @@
     try {
       if (tab === "overview") await overview();
       else if (tab === "backup") backup();
+      else if (renderers[tab]) await renderers[tab]();
     } catch (err) { status(err.message); content().innerHTML = ""; }
   }
   document.addEventListener("click", async function (e) {
@@ -88,5 +90,6 @@
     } catch (err) { status(err.message); }
   });
   window.LingFeatures = { open: show, api: api, card: card, esc: esc, status: status, content: content,
-    addTab: function (id, name) { tabs.push({ id: id, name: name }); } };
+    addTab: function (id, name, render) { tabs.push({ id: id, name: name }); renderers[id] = render; },
+    show: show };
 })();

@@ -114,7 +114,7 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="凌时 FastAPI", version="2.4.0", docs_url=None, redoc_url=None,
+app = FastAPI(title="凌时 FastAPI", version="2.5.0", docs_url=None, redoc_url=None,
               openapi_url=None, lifespan=lifespan)
 app.include_router(features_router)
 
