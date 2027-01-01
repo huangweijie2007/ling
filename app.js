@@ -8059,7 +8059,7 @@
     var todos = hasUser ? loadTodos() : Promise.resolve();
     var settings = loadUserSettings();
     Promise.all([tasks, todos, settings])
-      .then(function () { init(); })
+      .then(function () { init(); if (hasUser && window.LingCoach) window.LingCoach.start(); })
       .catch(function () { init(); });
   }
 

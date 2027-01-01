@@ -91,5 +91,6 @@
   });
   window.LingFeatures = { open: show, api: api, card: card, esc: esc, status: status, content: content,
     addTab: function (id, name, render) { tabs.push({ id: id, name: name }); renderers[id] = render; },
+    select: function (id) { if (renderers[id]) { tab = id; return show(); } },
     show: show };
 })();

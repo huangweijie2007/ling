@@ -60,3 +60,10 @@
 .growth-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); gap: 12px; margin-bottom: 18px; }
 .growth-fields label { display: grid; gap: 5px; color: var(--slate); font-size: 13px; }
 .growth-fields input,.growth-fields textarea,.growth-fields select,.growth-dialog button { min-width: 0; padding: 8px 10px; border: 1px solid var(--glass-border); border-radius: 9px; background: rgba(127,127,127,.1); color: var(--ink); }
+.coach-settings,.coach-review,.coach-proposal { display: grid; gap: 10px; }
+.coach-settings { margin-top: 14px; color: var(--slate); }
+.coach-settings input,.coach-proposal input { width: auto; accent-color: var(--accent); }
+.coach-review { margin-bottom: 12px; }
+.coach-review ul { margin: 0; padding-left: 20px; color: var(--slate); }
+.coach-review button,.coach-notice button { padding: 8px 12px; border: 1px solid var(--glass-border); border-radius: 9px; color: var(--ink); }
+.coach-notice { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--glass-border); border-radius: 12px; background: var(--panel, #17212b); color: var(--ink); }

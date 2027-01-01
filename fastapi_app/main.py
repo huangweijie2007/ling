@@ -107,6 +107,7 @@ from .core.session import clear_session, resolve, set_session
 from .features import router as features_router, init_features
 from .rewards import router as rewards_router
 from .records import router as records_router
+from .coach import router as coach_router
 
 @asynccontextmanager
 async def lifespan(_app):
@@ -116,11 +117,12 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="凌时 FastAPI", version="2.7.0", docs_url=None, redoc_url=None,
+app = FastAPI(title="凌时 FastAPI", version="3.0.0", docs_url=None, redoc_url=None,
               openapi_url=None, lifespan=lifespan)
 app.include_router(features_router)
 app.include_router(rewards_router)
 app.include_router(records_router)
+app.include_router(coach_router)
 
 # 与 Flask after_request 等价：文本响应 ≥700 字节做 gzip（level 6）。
 # Starlette 的 GZipMiddleware 会自动跳过 text/event-stream，SSE 不受影响。
