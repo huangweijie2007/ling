@@ -53,3 +53,10 @@
 .growth-tile small { color: var(--slate); }
 .growth-tile progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .feature-body button:disabled { opacity: .5; cursor: default; }
+.growth-tile progress { accent-color: var(--accent); }
+.growth-dialog { width: min(560px,92vw); max-height: 85vh; overflow: auto; border: 1px solid var(--glass-border); border-radius: 18px; padding: 24px; color: var(--ink); background: var(--panel, #17212b); }
+.growth-dialog::backdrop { background: rgba(0,0,0,.55); }
+.growth-dialog h2 { margin: 0 0 16px; font-size: 20px; }
+.growth-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(155px,1fr)); gap: 12px; margin-bottom: 18px; }
+.growth-fields label { display: grid; gap: 5px; color: var(--slate); font-size: 13px; }
+.growth-fields input,.growth-fields textarea,.growth-fields select,.growth-dialog button { min-width: 0; padding: 8px 10px; border: 1px solid var(--glass-border); border-radius: 9px; background: rgba(127,127,127,.1); color: var(--ink); }
