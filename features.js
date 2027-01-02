@@ -84,7 +84,12 @@
       box.appendChild(b);
     });
   }
+  let generation = 0;
   async function show() {
+    const pending = window.LingFeatures.pending;
+    if (pending && tabs.some(t => t.id === pending)) tab = pending;
+    window.LingFeatures.pending = null;
+    const token = ++generation;
     status("");
     document.getElementById("featureTabs").innerHTML = tabs.map(function (t) {
       return '<button role="tab" aria-selected="' + (t.id === tab) + '" data-ftab="' + t.id + '">' + esc(t.name) + '</button>';
@@ -94,7 +99,7 @@
       if (tab === "overview") await overview();
       else if (tab === "backup") await backup();
       else if (renderers[tab]) await renderers[tab]();
-    } catch (err) { status(err.message); content().innerHTML = ""; }
+    } catch (err) { if (token === generation) { status(err.message); content().innerHTML = ""; } }
   }
   document.addEventListener("click", async function (e) {
     var t = e.target.closest("[data-ftab]");
@@ -109,6 +114,6 @@
   });
   window.LingFeatures = { open: show, api: api, card: card, esc: esc, status: status, content: content,
     addTab: function (id, name, render) { tabs.push({ id: id, name: name }); renderers[id] = render; },
-    select: function (id) { if (renderers[id]) { tab = id; return show(); } },
-    show: show };
+    select: function (id) { if (tabs.some(t=>t.id===id)) { tab = id; return show(); } },
+    get tab() { return tab; }, get generation() { return generation; }, show: show };
 })();

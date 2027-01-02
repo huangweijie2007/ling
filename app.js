@@ -5,6 +5,7 @@
   "use strict";
 
   var SECTIONS = {
+    today:    { label: "今天", hue: 193, unit: "项", tasks: false },
     study:    { label: "学习", hue: 205, unit: "天", tasks: true },
     exercise: { label: "锻炼", hue: 24,  unit: "天", tasks: true },
     reading:  { label: "阅读", hue: 155, unit: "页", tasks: true },
@@ -14,7 +15,7 @@
     hub:      { label: "成长中心", hue: 270, unit: "项", tasks: false }
   };
   var ORDER = ["study", "exercise", "reading"];
-  var NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "hub", "assistant"];
+  var NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "hub", "assistant", "today"];
   var navOrder = NAV_SECTIONS.slice();
   var navHidden = [];
   var settingsLoaded = false;
@@ -500,7 +501,24 @@
       return LingSync.dirty(section,tasksCache[section]) ? saveTaskSection(section) : Promise.resolve();
     }));
   }
-  window.LingTasks = { flush:flushTasks, refresh:async function (all) {
+  window.LingTasks = {
+    get uid() { return currentUid; }, get section() { return current; },
+    get stats() { return taskStats; }, get todos() { return todosCache.slice(); },
+    get ready() { return tasksLoadState.status === "ready" && todosLoadState.status === "ready"; },
+    list:getTasks, scheduled:taskScheduledOn, done:isDoneToday, count:todayQuotaCount,
+    timed:isTimedTask, timer:startTimer, running:function (id) { return !!timers[id]; },
+    go:switchSection, visible:function (name) { return navHidden.indexOf(name) < 0; },
+    add:function (name) {
+      switchSection(name);
+      setTimeout(function () { if (current === name) name === "todo" ? openTodoModal() : openTaskModal(); }, 180);
+    },
+    mark:async function (section,id,delta) { advance(section,id,delta); await flushTasks(); updateNavCounts(); },
+    finishTodo:async function (id) {
+      await apiJson("/api/todos/" + encodeURIComponent(id), {method:"PUT", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({done:true})});
+      await loadTodos(); updateNavCounts();
+    },
+    flush:flushTasks, refresh:async function (all) {
     await flushTasks();
     await refreshAssistantViews();
     if (all) { await loadTodos(); loadQuit(); }
@@ -544,7 +562,7 @@
   }
 
   function applyStats(raw) {
-    if (raw.levels) renderLevels(raw.levels);
+    if (raw.levels) { taskStats.levels = raw.levels; renderLevels(raw.levels); }
     taskStats.studyDays = Number(raw.studyDays) || 0;
     taskStats.exerciseDays = Number(raw.exerciseDays) || 0;
     taskStats.studyStreak = Number(raw.studyStreak) || 0;
@@ -2864,6 +2882,8 @@
 
   function settleSection(name, isSection) {
     if (name === "hub" && window.LingFeatures) window.LingFeatures.open();
+    if (name === "today") window.LingToday.open();
+    document.dispatchEvent(new CustomEvent("ling:view", {detail:name}));
     if (isSection && SECTIONS[name].tasks) renderSection(name);
     if (name === "quit") loadQuit();
     if (name === "todo") renderTodos();
@@ -2913,7 +2933,7 @@
     var addBtn = document.getElementById("addTaskBtn");
     if (addBtn) {
       var addLabel = name === "todo" ? "添加待办" : "添加任务";
-      addBtn.classList.toggle("is-hidden", name === "settings" || name === "account" || name === "assistant" || name === "hub");
+      addBtn.classList.toggle("is-hidden", name === "settings" || name === "account" || name === "assistant" || name === "hub" || name === "today");
       addBtn.setAttribute("aria-label", addLabel);
       addBtn.title = addLabel;
       var addText = addBtn.querySelector(".btn-addtask-label");
@@ -5310,6 +5330,9 @@
       view.classList.toggle("is-active", view.getAttribute("data-view") === name);
     });
     bg.setTarget(SECTIONS[name].hue);
+    if (name === "today") window.LingToday.open();
+    if (name === "hub") window.LingFeatures.open();
+    document.dispatchEvent(new CustomEvent("ling:view", {detail:name}));
     if (SECTIONS[name].tasks) renderSection(name);
     if (name === "quit") loadQuit();
     if (name === "todo") renderTodos();
@@ -5317,7 +5340,7 @@
     var addBtn = document.getElementById("addTaskBtn");
     if (addBtn) {
       var addLabel = name === "todo" ? "添加待办" : "添加任务";
-      addBtn.classList.toggle("is-hidden", name === "assistant");
+      addBtn.classList.toggle("is-hidden", ["today","assistant","hub"].includes(name));
       addBtn.setAttribute("aria-label", addLabel);
       addBtn.title = addLabel;
       var addText = addBtn.querySelector(".btn-addtask-label");
@@ -5326,7 +5349,7 @@
   }
 
   document.addEventListener("keydown", function (e) {
-    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (document.querySelector("dialog[open]") || (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
     if (e.key === "1") switchSection("study");
     else if (e.key === "2") switchSection("exercise");
     else if (e.key === "3") switchSection("reading");
@@ -8064,7 +8087,7 @@
     bindPasswordForm();
     var bootSection = "";
     try { bootSection = new URLSearchParams(location.search).get("section") || ""; } catch (e) { bootSection = ""; }
-    if (!SECTIONS[bootSection]) bootSection = navOrder[0] || "study";
+    if (!SECTIONS[bootSection] || navHidden.indexOf(bootSection) >= 0) bootSection = navOrder[0] || "study";
     activateInitial(bootSection);
     updateNavCounts();
     var act = $(".nav-item.is-active");

@@ -88,7 +88,7 @@ ASSISTANT_SYSTEM_PROMPT = (
 
 SECTIONS = {"study", "exercise", "reading"}
 MODES = {"countup", "countdown", "none"}
-NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "hub", "assistant"]
+NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "hub", "assistant", "today"]
 BORDER_EFFECTS = {"orbit", "spectrum", "soft", "particles", "nebula", "neon"}
 THEMES = {"dark": "暗色", "light": "亮色", "grove": "林间苔影", "dusk": "暮紫星云",
           "linen": "琥珀手札", "harbor": "海盐蓝调"}
