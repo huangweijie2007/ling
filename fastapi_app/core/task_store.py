@@ -28,7 +28,7 @@ def previous_action(cur, uid, key, kind):
     return json.loads(row["result"]) if row else None
 
 
-def save_task(cur, uid, section, task, old=None, elapsed=0):
+def save_task(cur, uid, section, task, old=None, elapsed=0, baseline=False):
     key = task["id"]
     values = tuple(task[k] for k in FIELDS)
     if old:
@@ -37,7 +37,12 @@ def save_task(cur, uid, section, task, old=None, elapsed=0):
     else:
         cur.execute("INSERT INTO tasks (user_id,section,id," + ",".join(FIELDS) + ") VALUES (" +
                     ",".join(["%s"] * (3 + len(FIELDS))) + ")", (uid, section, key) + values)
-    before = old or {}
+    before = task if baseline else (old or {})
+    if section == "reading" and old and (task["done"],task["days"]) != (old["done"],old["days"]):
+        # 关联仍存在时以任务为准，任务删除后书架保留最近一次页数。
+        cur.execute("UPDATE feature_records SET payload=JSON_SET(payload,'$.read',%s,'$.total',%s) "
+                    "WHERE user_id=%s AND kind='book' AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.taskId'))=%s",
+                    (task["done"],task["days"],uid,key))
     delta = int(task["done"]) - int(before.get("done") or 0)
     today = date.today()
     units = delta

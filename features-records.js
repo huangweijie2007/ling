@@ -12,7 +12,70 @@
       ["minutes","时长（分钟）","number"],["distance","距离 km","number"],["note","训练备注","textarea"]] }
   };
   var modes = { strength: "力量", cardio: "有氧", mobility: "拉伸", other: "其他" };
-  var lists = {};
+  var lists = {}, choices = {};
+  var sections = {mistake:"study",book:"reading",workout:"exercise"};
+  var recordsUI = window.LingRecords = {editor:editor,render:render,configs:configs,lists:lists};
+  async function quick(section, task) {
+    const kind = Object.keys(sections).find(k=>sections[k]===section);
+    try {
+      await LingTasks.flush();
+      const data = await f.api("records/"+kind);
+      choices[kind] = data.tasks; lists[kind]=data.items;
+      const paired = kind==="book" && data.items.find(r=>r.taskId===task.id);
+      editor(kind,paired || {taskId:task.id, title:kind==="mistake"?"":task.title,read:task.done,total:task.days});
+    } catch (e) { LingUI.toast(e.message); }
+  }
+  recordsUI.quick = quick;
+  recordsUI.convert=function(t) {
+    const d=LingUI.dialog("待办转任务",'<form class="ls-stack"><h3>'+f.esc(t.title)+'</h3><label>转入板块<select name="section">'+
+      LingUI.modules.map(k=>'<option value="'+k+'">'+LingUI.names[k]+'</option>').join("")+'</select></label><label><span id="convertTarget">目标天数</span><input type="number" required name="days" min="1" max="9999" value="1"></label>'+
+      '<p>保留原待办和子项，转换后原待办归入已完成。'+(t.repeat==="weekly"?"每周重复。":"按天安排。")+'已有到期日作为起始日，过期则从今天开始。</p><button class="ls-btn ls-primary" type="submit">确认转换</button></form>');
+    const form=d.querySelector("form");
+    form.elements.section.onchange=()=>d.querySelector("#convertTarget").textContent=form.elements.section.value==="reading"?"全书页数":"目标天数";
+    form.onsubmit=e=>{
+      e.preventDefault();
+      LingUI.busy(e.submitter,async()=>{
+        await LingTasks.flush();
+        const result=await f.api("convert-todo",Object.assign(Object.fromEntries(new FormData(form)),{id:t.id,updatedAt:t.updatedAt}));
+        d.close();await LingTasks.refresh(true);LingUI.toast("已转入"+LingUI.names[result.section]);
+      });
+    };
+  };
+  function linkEditor(kind,r,dlg) {
+    const tasks = choices[kind] || [], form = dlg.querySelector("form");
+    const block = document.createElement("div");
+    block.className="growth-field growth-field-wide";
+    block.innerHTML = '<label class="growth-field"><span>关联'+LingUI.names[sections[kind]]+'任务</span><select name="taskId"><option value="">独立记录</option>'+
+      (kind==="book"?'<option value="create">同时新建阅读任务</option>':"")+
+      tasks.map(t=>'<option value="'+f.esc(t.id)+'" '+(r.taskId===t.id?"selected":"")+'>'+f.esc(t.title)+' · '+t.done+'/'+t.days+'</option>').join("")+
+      '</select></label><small class="link-hint"></small>';
+    if (kind==="workout") block.insertAdjacentHTML("beforeend",'<label class="ls-check"><input type="checkbox" name="checkIn" '+(r.checked?"checked disabled":"")+'>'+(r.checked?"已同步打卡":"同时为今天的任务打卡一次")+'</label>');
+    dlg.querySelector(".growth-fields").append(block);
+    const pick = form.elements.taskId;
+    if(r.checked){ pick.disabled = true; form.elements.day.readOnly = true; }
+    pick.onchange = function () {
+      const t = tasks.find(t=>t.id===pick.value);
+      let hint = "";
+      if (kind==="book") {
+        const total = form.elements.total, read = form.elements.read;
+        total.readOnly = !!t; read.readOnly = !!t && r.taskId!==pick.value;
+        if (t) { total.value=t.days;read.value=t.done;read.min=t.done;read.max=t.days;
+          hint = read.readOnly ? "关联时采用任务现有页数。之后在任一处记录，进度都会同步。" : "按累计已读页数填写，新增页数同步到任务与日历。";
+        } else { read.min=0;read.removeAttribute("max"); }
+      }
+      if (kind==="workout") {
+        const c = form.elements.checkIn; c.parentElement.hidden=!t;
+        if(!t)c.checked=false;
+        if(t)hint="保存后删除记录不会撤销任务打卡。";
+      }
+      block.querySelector("small").textContent=hint;
+    };
+    pick.onchange();
+  }
+  async function refresh(kind) {
+    await LingTasks.refresh();
+    if (LingTasks.section==="hub" && f.tab===kind) await render(kind);
+  }
   function today() {
     var d = new Date();
     return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
@@ -25,14 +88,17 @@
       r.sets + ' 组 × ' + r.reps + ' 次 · ' + r.weight + ' kg · ' + r.minutes + ' 分钟 · ' + r.distance + ' km</small>';
   }
   async function render(kind) {
-    var cfg = configs[kind], data = await f.api("records/" + kind);
+    var token=f.generation, cfg = configs[kind], data = await f.api("records/" + kind);
+    if(token!==f.generation || f.tab!==kind)return;
+    choices[kind] = data.tasks;
     lists[kind] = data.items;
     f.content().innerHTML = f.card(cfg.name, cfg.desc,
       '<div class="feature-actions"><button data-record-new="' + kind + '">新增记录</button></div>' +
       '<div class="growth-grid">' + data.items.map(function (r) {
         return '<article class="growth-tile"><h3>' + f.esc(r.title) + '</h3>' + describe(kind, r) +
+          (r.taskTitle ? '<p class="link-hint">关联任务 · '+f.esc(r.taskTitle)+'</p>' : r.unlinked ? '<p>原任务已删除，可重新关联</p>' : "") +
           '<div class="feature-actions"><button data-record-edit="' + kind + '" data-id="' + f.esc(r.id) + '">编辑</button>' +
-          (kind === "mistake" ? '<button data-record-review="' + f.esc(r.id) + '">完成复习</button>' : '') +
+          (kind === "mistake" ? '<button data-record-review="' + f.esc(r.id) + '">开始复习</button>' : '') +
           '<button data-record-delete="' + kind + '" data-id="' + f.esc(r.id) + '">删除</button></div></article>';
       }).join("") + '</div>' + (!data.items.length ? '<p>暂无记录，点击新增开始。</p>' : ''));
   }
@@ -63,6 +129,9 @@
       }).join("") + '</div><p class="growth-dialog-error" role="alert" hidden></p>' +
       '<footer class="growth-dialog-footer"><span>带 * 的项目为必填</span><div><button type="button" class="growth-dialog-cancel" data-close>取消</button>' +
       '<button type="submit" class="growth-dialog-submit">保存记录</button></div></footer></form>';
+    const operation=LingSync.operation();
+    linkEditor(kind,r,dlg);
+    if (recordsUI.extend) recordsUI.extend(kind,r,dlg);
     document.body.appendChild(dlg);
     dlg.addEventListener("close", function () { dlg.remove(); });
     dlg.querySelectorAll("[data-close]").forEach(function (button) {
@@ -71,7 +140,17 @@
     dlg.querySelector("form").onsubmit = async function (e) {
       e.preventDefault(); var body = Object.fromEntries(new FormData(e.target)); body.id = r.id || "";
       var submit = e.target.querySelector("[type=submit]"); submit.disabled = true;
-      try { await f.api("records/" + kind + "/save", body); dlg.close(); await render(kind); f.status("已保存"); }
+      try {
+        body.operation = operation;
+        body.taskId = e.target.elements.taskId.value;
+        body.rev=r.rev;
+        const linked = (choices[kind]||[]).find(t=>t.id===body.taskId);
+        body.taskVersion=linked?.version;
+        if(recordsUI.collect)recordsUI.collect(kind,r,dlg,body);
+        await LingTasks.flush();
+        await f.api("records/" + kind + "/save", body);
+        dlg.close(); await refresh(kind); LingUI.toast("已保存");
+      }
       catch (err) {
         var error = dlg.querySelector(".growth-dialog-error");
         error.textContent = err.message || "保存失败，请稍后重试";
@@ -84,6 +163,7 @@
   document.addEventListener("click", async function (e) {
     var b = e.target.closest("[data-record-new],[data-record-edit],[data-record-delete],[data-record-review]");
     if (!b) return;
+    if (b.dataset.recordReview) { LingReview.open(b.dataset.recordReview); return; }
     if (b.dataset.recordNew) { editor(b.dataset.recordNew); return; }
     if (b.dataset.recordEdit) {
       var k = b.dataset.recordEdit; editor(k, lists[k].find(function (r) { return r.id === b.dataset.id; })); return;
@@ -92,8 +172,20 @@
     if (b.dataset.recordDelete && !confirm("确定删除这条记录？")) return;
     b.disabled = true;
     try { await f.api("records/" + kind + "/" + (b.dataset.recordDelete ? "delete" : "review"), { id: id });
-      await render(kind); f.status("操作成功"); }
+      await refresh(kind); f.status("操作成功"); }
     catch (err) { f.status(err.message); b.disabled = false; }
   });
+  window.LingReview = {open:async function(id) {
+    try {
+      const data=await f.api("records/mistake");
+      const r=data.items.find(x=>x.id===id);
+      if(!r)throw Error("这道题已删除");
+      const d=LingUI.dialog(r.title,'<div class="ls-stack"><p class="review-text">'+f.esc(r.question)+'</p><button class="ls-btn" id="showAnswer">查看答案</button><div id="answerBlock" hidden><p class="review-text">'+f.esc(r.answer||"尚未填写答案")+'</p><p>'+f.esc(r.note)+'</p><button class="ls-btn ls-primary" id="reviewDone">完成复习</button></div></div>');
+      d.querySelector("#showAnswer").onclick=e=>{e.target.hidden=true;d.querySelector("#answerBlock").hidden=false;};
+      d.querySelector("#reviewDone").onclick=e=>LingUI.busy(e.target,async()=>{
+        await f.api("records/mistake/review",{id,rev:r.rev,operation:LingSync.operation()}); d.close(); await refresh("mistake"); LingUI.toast("已安排下一次复习");
+      });
+    } catch(err) {LingUI.toast(err.message);}
+  }};
   Object.keys(configs).forEach(function (kind) { f.addTab(kind, configs[kind].name, function () { return render(kind); }); });
 })();

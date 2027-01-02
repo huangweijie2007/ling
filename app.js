@@ -1036,6 +1036,10 @@
     }
 
     foot.insertBefore(editBtn, foot.firstChild);
+    var recordBtn = el("button", "btn-edit task-link-btn", {study:"记错题", exercise:"记训练", reading:"阅读书架"}[section]);
+    recordBtn.type="button";
+    recordBtn.addEventListener("click", function () { window.LingRecords.quick(section,tt); });
+    foot.insertBefore(recordBtn,editBtn.nextSibling);
     if (section !== "reading" && tt.unit === "day") {
       var adjust = el("button", "btn-edit btn-adjust");
       adjust.type = "button";
@@ -7276,6 +7280,12 @@
     editBtn.setAttribute("aria-label", "编辑待办「" + t.title + "」");
     editBtn.innerHTML = SVG.edit + "<span>编辑</span>";
     side.appendChild(editBtn);
+    if (!t.done) {
+      var convert = el("button","btn-edit task-link-btn","转任务");
+      convert.type="button";
+      convert.addEventListener("click",function () { window.LingRecords.convert(t); });
+      side.appendChild(convert);
+    }
 
     var delBtn = el("button", "btn-del todo-del-btn");
     delBtn.type = "button";

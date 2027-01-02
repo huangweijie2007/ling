@@ -81,4 +81,16 @@ def activity_rows(cur, uid, start, end):
                 "(a.kind='makeup' OR (a.kind='partial' AND a.minutes>0)) "
                 "AND a.day>=%s AND a.day<%s", (uid, start, end))
     rows += [dict(r, pages=0) for r in cur.fetchall()]
+    cur.execute("SELECT JSON_UNQUOTE(JSON_EXTRACT(payload,'$.day')) AS d,"
+                "JSON_EXTRACT(payload,'$.minutes') AS minutes FROM feature_records "
+                "WHERE user_id=%s AND kind='workout' AND "
+                "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(payload,'$.checked')),'false') <> 'true' "
+                "AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.day'))>=%s "
+                "AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.day'))<%s", (uid,str(start),str(end)))
+    for entry in cur.fetchall():
+        try:
+            rows.append(dict(section="exercise",day=date.fromisoformat(entry["d"]),
+                             minutes=round(float(entry["minutes"] or 0)), pages=0))
+        except (KeyError,TypeError,ValueError,OverflowError):
+            continue
     return rows

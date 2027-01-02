@@ -8,7 +8,10 @@ from fastapi import APIRouter, Request
 from .core.http import fail, ok, json_body
 from .core.logic import connect
 from .core.session import resolve
-from .growth_store import lock_user, records, put_record
+from .core.progress import version
+from .core.task_store import previous_action, remember_action
+from .links import Conflict, link_record, linked_records
+from .growth_store import lock_user, put_record
 
 router = APIRouter(prefix="/api/features/records")
 KINDS = ("mistake", "book", "workout")
@@ -67,7 +70,7 @@ async def list_records(kind: str, request: Request):
     conn = connect()
     try:
         with conn.cursor() as cur:
-            return ok({"items": records(cur, uid, kind)})
+            return ok(linked_records(cur, uid, kind))
     finally:
         conn.close()
 
@@ -85,10 +88,15 @@ async def edit_record(kind: str, action: str, request: Request):
     try:
         with conn.cursor() as cur:
             lock_user(cur, uid)
+            op = str(body.get("operation") or "")[:40]
+            if op and previous_action(cur, uid, op, "record-"+kind):
+                return ok(linked_records(cur, uid, kind))
             cur.execute("SELECT payload FROM feature_records WHERE user_id=%s AND kind=%s AND id=%s FOR UPDATE",
                         (uid, kind, key))
             row = cur.fetchone()
             old = json.loads(row["payload"]) if row else None
+            if old and body.get("rev") and version(old) != body["rev"]:
+                return fail(409, "记录已在其他页面更新，请重新打开")
             if key and old is None:
                 conn.rollback()
                 return fail(404, "记录不存在")
@@ -104,9 +112,16 @@ async def edit_record(kind: str, action: str, request: Request):
                 put_record(cur, uid, kind, key, old)
             else:
                 payload = clean_record(kind, body, old)
-                put_record(cur, uid, kind, key or uuid.uuid4().hex, payload)
+                key = key or uuid.uuid4().hex
+                link_record(cur,uid,kind,key,body,payload,old)
+                put_record(cur, uid, kind, key, payload)
+            if op:
+                remember_action(cur,uid,op,"record-"+kind,{"id":key})
             conn.commit()
-            return ok({"items": records(cur, uid, kind)})
+            return ok(linked_records(cur, uid, kind))
+    except Conflict as exc:
+        conn.rollback()
+        return fail(409, str(exc))
     except ValueError as exc:
         conn.rollback()
         return fail(400, str(exc))

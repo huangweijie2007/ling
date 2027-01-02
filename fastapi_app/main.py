@@ -114,6 +114,8 @@ from .workspace import register_workspace
 
 from .workspace import router as workspace_router
 
+from .links import router as links_router
+
 @asynccontextmanager
 async def lifespan(_app):
     """启动时确保表结构与迁移就绪（等价原 server.py 的 init_database 调用）。"""
@@ -122,9 +124,10 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="凌时 FastAPI", version="3.1.0", docs_url=None, redoc_url=None,
+app = FastAPI(title="凌时 FastAPI", version="3.2.0", docs_url=None, redoc_url=None,
               openapi_url=None, lifespan=lifespan)
 app.include_router(features_router)
+app.include_router(links_router)
 app.include_router(workspace_router)
 app.include_router(rewards_router)
 app.include_router(records_router)
