@@ -52,6 +52,7 @@ class TaskItemIn(RequestBody):
     repeatRule: Optional[str] = None
     steps: Optional[list[SubtaskIn]] = None
     durationFeedback: Optional[dict] = None
+    elapsedSeconds: int = Field(default=0, ge=0, le=86400)
 
     @field_validator("title")
     @classmethod
@@ -64,6 +65,9 @@ class TaskItemIn(RequestBody):
 
 class TasksPutIn(RequestBody):
     tasks: list[TaskItemIn] = Field(max_length=500)
+    versions: dict[str, str] = Field(default_factory=dict, max_length=500)
+    removed: list[str] = Field(default_factory=list, max_length=500)
+    operation: Optional[str] = Field(default=None, max_length=40)
 
 
 class CoachIn(RequestBody):

@@ -52,20 +52,37 @@
       var y = Number(e.target.value); if (y >= 1970 && y <= 9998) { year = y; show(); }
     };
   }
-  function backup() {
+  async function restoreData(data) {
+    if (!data || data.format !== "ling-backup-1" || !data.tables) throw Error("请选择凌时备份文件");
+    await LingTasks.flush();
+    var current = await api("backup");
+    var diff = Object.entries({tasks:"任务",todos:"待办",quit_habits:"坚持",daily_progress:"活跃记录",feature_records:"成长记录",activity_log:"执行明细"}).map(function (entry) {
+      return entry[1] + "  " + current.tables[entry[0]].length + " → " + (data.tables[entry[0]] || []).length;
+    });
+    if (!confirm("恢复将替换本账号记录，系统会保留恢复前快照。\n" + diff.join("\n") + "\n确认恢复？")) return;
+    await api("restore",data); await LingTasks.refresh(true); await backup(); status("恢复成功，任务与待办已更新。");
+  }
+  async function backup() {
     content().innerHTML = card("数据备份", "导出任务、待办、坚持、打卡、经验和成长记录。账号密码与密钥不会导出。",
       '<div class="feature-actions"><button data-faction="export">下载 JSON 备份</button></div>') +
       card("恢复备份", "恢复会替换当前账号的上述记录。请先下载现有备份。",
-      '<div class="feature-actions"><button data-faction="restore">选择备份文件</button><input id="featureRestore" type="file" accept=".json,application/json" hidden></div>');
+      '<div class="feature-actions"><button data-faction="restore">选择备份文件</button><input id="featureRestore" type="file" accept=".json,application/json" hidden></div><div id="restoreSnapshots" class="feature-actions"></div>');
     document.getElementById("featureRestore").onchange = async function (e) {
       var file = e.target.files[0]; if (!file) return;
       try {
         var data = JSON.parse(await file.text());
-        if (!confirm("恢复将替换当前账号的任务等记录，确定继续？")) return;
-        await api("restore", data); status("恢复成功，请刷新页面查看最新任务。");
+        await restoreData(data);
       } catch (err) { status(err.message); }
       finally { e.target.value = ""; }
     };
+    var box = document.getElementById("restoreSnapshots");
+    var saved = await api("snapshots");
+    saved.items.forEach(function (entry) {
+      var b = document.createElement("button");
+      b.textContent = (entry.reason === "restore" ? "恢复前快照 " : "自动快照 ") + entry.created_at;
+      b.onclick = async function () { try { await restoreData(await api("snapshots?key=" + encodeURIComponent(entry.id))); } catch (err) { status(err.message); } };
+      box.appendChild(b);
+    });
   }
   async function show() {
     status("");
@@ -75,7 +92,7 @@
     content().innerHTML = '<p class="feature-status">正在加载…</p>';
     try {
       if (tab === "overview") await overview();
-      else if (tab === "backup") backup();
+      else if (tab === "backup") await backup();
       else if (renderers[tab]) await renderers[tab]();
     } catch (err) { status(err.message); content().innerHTML = ""; }
   }
@@ -85,6 +102,7 @@
     var a = e.target.closest("[data-faction]");
     if (!a) return;
     try {
+      if (a.dataset.faction === "export") await LingTasks.flush();
       if (a.dataset.faction === "export") download("ling-backup-" + new Date().toISOString().slice(0,10) + ".json", await api("backup"));
       if (a.dataset.faction === "restore") document.getElementById("featureRestore").click();
     } catch (err) { status(err.message); }

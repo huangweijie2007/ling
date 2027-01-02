@@ -30,6 +30,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .experience import experience_levels
+from .progress import scheduled_on, planned_dates, completed_dates, activity_rows, activity_days
 
 ROOT = Path(__file__).resolve().parents[2]  # 项目根：fastapi_app/core/logic.py → ling
 
@@ -87,7 +88,7 @@ ASSISTANT_SYSTEM_PROMPT = (
 
 SECTIONS = {"study", "exercise", "reading"}
 MODES = {"countup", "countdown", "none"}
-NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "assistant", "hub"]
+NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "hub", "assistant"]
 BORDER_EFFECTS = {"orbit", "spectrum", "soft", "particles", "nebula", "neon"}
 THEMES = {"dark": "暗色", "light": "亮色", "grove": "林间苔影", "dusk": "暮紫星云",
           "linen": "琥珀手札", "harbor": "海盐蓝调"}
@@ -208,7 +209,7 @@ def init_database():
             cur.execute(
                 "CREATE TABLE IF NOT EXISTS user_settings ("
                 "user_id INT UNSIGNED NOT NULL PRIMARY KEY,"
-                "nav_order VARCHAR(120) NOT NULL DEFAULT 'study,exercise,reading,assistant',"
+                "nav_order VARCHAR(120) NOT NULL DEFAULT 'study,exercise,reading,todo,quit,hub,assistant',"
                 "nav_hidden VARCHAR(120) NOT NULL DEFAULT '',"
                 "theme VARCHAR(8) NOT NULL DEFAULT 'dark',"
                 "border_enabled TINYINT NOT NULL DEFAULT 1,"
@@ -730,45 +731,14 @@ def progress_stats(cur, uid):
 
     一次取回该用户的全部打卡记录，在内存中汇总，避免多次往返数据库。
     """
-    cur.execute(
-        "SELECT section, day, minutes, pages FROM daily_progress WHERE user_id = %s",
-        (uid,),
-    )
     today = date.today()
-    study_days = 0
-    study_minutes = 0
-    study_day_list = []
-    exercise_day_list = []
-    reading_today = 0
-    all_days = set()
-    for row in cur.fetchall():
-        section = row["section"]
-        day = row["day"]
-        all_days.add(day)
-        if section == "study":
-            study_days += 1
-            study_minutes += int(row["minutes"] or 0)
-            study_day_list.append(day)
-        elif section == "exercise":
-            exercise_day_list.append(day)
-        elif section == "reading" and day == today:
-            reading_today += int(row["pages"] or 0)
-
-    cur.execute(
-        "SELECT t.section, a.day, a.kind, a.minutes FROM task_adjustments a JOIN tasks t "
-        "ON t.id COLLATE utf8mb4_unicode_ci = a.task_id COLLATE utf8mb4_unicode_ci "
-        "AND t.user_id = a.user_id WHERE a.user_id = %s AND a.kind IN ('makeup','partial')", (uid,))
-    for row in cur.fetchall():
-        day = row["day"]
-        if row["section"] == "study":
-            study_minutes += int(row["minutes"] or 0)
-        if row["kind"] == "partial" and not row["minutes"]:
-            continue
-        all_days.add(day)
-        days = study_day_list if row["section"] == "study" else exercise_day_list
-        if day not in days:
-            days.append(day)
+    days = activity_days(activity_rows(cur, uid, date(1000, 1, 1), today + timedelta(days=1)))
+    study_day_list = [date.fromisoformat(d) for d, row in days.items() if row["study"]]
+    exercise_day_list = [date.fromisoformat(d) for d, row in days.items() if row["exercise"]]
     study_days = len(study_day_list)
+    study_minutes = sum(row["minutes"] for row in days.values())
+    reading_today = days.get(today.isoformat(), {}).get("pages", 0)
+    all_days = set(days)
     return {
         "levels": experience_levels(cur, uid),
         "studyDays": study_days,
@@ -796,7 +766,7 @@ def record_daily_progress(cur, uid, section, task, delta):
         return
     if delta < 0:
         return
-    minutes = delta * int(task.get("minutes") or 0) if section == "study" else 0
+    minutes = delta * int(task.get("minutes") or 0)
     cur.execute(
         "INSERT INTO daily_progress (user_id, section, day, minutes, pages) "
         "VALUES (%s, %s, %s, %s, 0) "
@@ -851,6 +821,9 @@ def settings_payload(row):
         }
     visible = normalize_nav_order(row.get("nav_order") or "")
     hidden = normalize_nav_hidden(row.get("nav_hidden") or "", visible)
+    # 将上一版本的完整默认顺序更新为当前默认顺序，自定义顺序保持不变。
+    if visible == ["study", "exercise", "reading", "todo", "quit", "assistant", "hub"] and not hidden:
+        visible = list(NAV_SECTIONS)
     # 缺失项默认归入可见，并放回默认顺序里前一个板块之后
     for idx, name in enumerate(NAV_SECTIONS):
         if name in visible or name in hidden:
@@ -916,21 +889,6 @@ def clean_repeat_rule(value):
     if m:
         return "every:" + m.group(1)
     return ""
-
-
-def scheduled_on(day, start, rule):
-    if not start or day < start:
-        return False
-    if rule == "weekdays":
-        return day.isoweekday() <= 5
-    if str(rule).startswith("weekly:"):
-        return str(day.isoweekday()) in rule[7:].split(",")
-    if str(rule).startswith("every:"):
-        try:
-            return (day - start).days % int(rule[6:]) == 0
-        except (ValueError, ZeroDivisionError):
-            return False
-    return True
 
 
 def clean_steps(value):
@@ -1793,7 +1751,7 @@ COACH_TOOLS = [
 TASK_TOOL_COLUMNS = (
     "id, section, title, first_step, url, days, minutes, unit, per_day, day_count, "
     "day_count_date, done_dates, mode, done, last_done_at, created_at, sort, "
-    "start_date, end_date, duration_feedback"
+    "start_date, end_date, duration_feedback, repeat_rule"
 )
 
 
@@ -2031,17 +1989,7 @@ def tool_update_task(conn, uid, args):
 
 # ---------- 工具层 T4：日历复盘聚合（只读，日历视图同源口径） ----------
 def tool_review_stats(cur, uid, period="week"):
-    """按日历视图同源口径聚合复盘周期内的完成数据，供教练复盘使用。
-
-    每日完成判定与前端 calCollect 一致：
-    - 任务整体完成（done >= days）→ 其日期区间内每天计完成；
-    - 学习/锻炼的按次任务（unit=times）单次点击不算某日完成，只有整体完成才计；
-    - 其余任务按 done_dates 命中该日计完成（无 done_dates 的旧数据兜底 last_done_at 当日）。
-    完成率：区间（任务日期区间 ∩ 复盘周期）内 完成天 / 应做天。
-    连续天数：从今天往回数「板块当日有任务且当日全部完成」的连续天数；
-    今天尚未完成不打断（从昨天起算），板块当日无任务的日子跳过不算断。
-    只读：不写任何表。
-    """
+    """按真实完成日期统计周/月任务，排除请假日，遵守重复规则。"""
     today = date.today()
     if str(period).lower() == "month":
         period_start = today.replace(day=1)
@@ -2074,7 +2022,13 @@ def tool_review_stats(cur, uid, period="week"):
     }
     totals = {"expected": 0, "done": 0}
 
-    for row in cur.fetchall():
+    tasks = cur.fetchall()
+    cur.execute("SELECT task_id,day FROM task_adjustments WHERE user_id=%s AND kind='leave' AND day BETWEEN %s AND %s",
+                (uid, period_start, period_end))
+    leave = {}
+    for entry in cur.fetchall():
+        leave.setdefault(entry["task_id"], set()).add(entry["day"])
+    for row in tasks:
         sec = row["section"]
         if sec not in sections:
             continue
@@ -2084,30 +2038,17 @@ def tool_review_stats(cur, uid, period="week"):
         hi = min(end, period_end)
         if lo > hi:
             continue
-        unit = row.get("unit") if row.get("unit") in ("day", "times") else "day"
-        finished = int(row.get("done") or 0) >= int(row.get("days") or 0)
-        per_time = sec != "reading" and unit == "times"
-        done_dates = [d for d in str(row.get("done_dates") or "").split(",") if d]
-        last_ms = int(row.get("last_done_at") or 0)
-        last_iso = datetime.fromtimestamp(last_ms / 1000).strftime("%Y-%m-%d") if last_ms else ""
-
+        days_done = completed_dates(row)
         task_done = task_expected = 0
-        cursor = lo
-        while cursor <= hi:
+        for cursor in planned_dates(row, lo, hi, leave.get(row["id"], ())):
             iso = cursor.isoformat()
-            day_done = finished
-            if not day_done and not per_time:
-                if iso in done_dates:
-                    day_done = True
-                elif not done_dates and last_iso == iso:
-                    day_done = True  # 旧数据兜底：仅记了最后打卡时间
+            day_done = iso in days_done
             bucket = sections[sec]["daily"].setdefault(iso, {"total": 0, "done": 0})
             bucket["total"] += 1
             if day_done:
                 bucket["done"] += 1
                 task_done += 1
             task_expected += 1
-            cursor += timedelta(days=1)
         sections[sec]["expected"] += task_expected
         sections[sec]["done"] += task_done
         totals["expected"] += task_expected

@@ -41,7 +41,8 @@
         if (!ids.length) throw new Error("请先选择建议");
         if (!confirm("将选中的时长建议应用到尚未开始的任务？")) { f.status(""); return; }
         var result = await f.api("coach/apply", { reviewId: b.dataset.id, ids: ids });
-        f.status("已调整 " + result.changed + " 项，请刷新任务查看。");
+        await LingTasks.refresh();
+        f.status("已调整 " + result.changed + " 项，任务列表已更新。");
       }
       await render();
       if (b.dataset.coach === "review") f.status("复盘已生成");
@@ -65,7 +66,7 @@
       var s = await f.api("coach");
       if (s.preferences.daily && !s.reviews.some(function (r) { return r.day === s.today; })) {
         var result = await f.api("coach/review", { automatic: true });
-        if (result.review) notice();
+        if (result.review) { if (result.review.applied.length) await LingTasks.refresh(); notice(); }
       }
     } catch (err) { /* 自动复盘失败时可在教练页手动重试 */ }
   }

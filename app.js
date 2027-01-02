@@ -14,7 +14,7 @@
     hub:      { label: "成长中心", hue: 270, unit: "项", tasks: false }
   };
   var ORDER = ["study", "exercise", "reading"];
-  var NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "assistant", "hub"];
+  var NAV_SECTIONS = ["study", "exercise", "reading", "todo", "quit", "hub", "assistant"];
   var navOrder = NAV_SECTIONS.slice();
   var navHidden = [];
   var settingsLoaded = false;
@@ -107,6 +107,7 @@
       doneDates: Array.isArray(t.doneDates)
         ? t.doneDates.filter(function (d) { return typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d); })
         : [],
+      steps: Array.isArray(t.steps) ? t.steps : [],
       repeatRule: typeof t.repeatRule === "string" ? t.repeatRule : "",
       adjustments: Array.isArray(t.adjustments) ? t.adjustments : []
     };
@@ -469,26 +470,46 @@
     syncTimers[section] = setTimeout(function () { saveTaskSection(section).catch(function () {}); }, 300);
   }
   function saveTaskSection(section) {
-      clearTimeout(syncTimers[section]);
-      return apiJson("/api/tasks/" + section, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tasks: tasksCache[section] })
-      }).then(function (data) {
-        if (data && data.stats) {
-          applyStats(data.stats);
-          renderStats(section);
-          if (current === "account") renderAccountStats();
+    clearTimeout(syncTimers[section]);
+    return LingSync.save(section, function () { return tasksCache[section]; }, function (op) {
+      return apiJson("/api/tasks/" + section, {method:"PUT", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(op)});
+    }, function (data) {
+      if (data.stats) { applyStats(data.stats); renderStats(section); }
+      if (current === "account") renderAccountStats();
+      document.dispatchEvent(new CustomEvent("ling:saved", { detail:section }));
+    }).catch(function (err) {
+      if (err.status === 409) {
+        var copy = JSON.stringify(tasksCache[section]);
+        sessionStorage.setItem("ling-conflict-" + currentUid + "-" + section, copy);
+        if (confirm("其他页面已修改同一任务。已保留本页草稿。确定下载草稿并读取最新任务？取消则保留当前页面。")) {
+          var a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob([copy], {type:"application/json"}));
+          a.download = "凌时-" + section + "-冲突草稿.json"; a.click();
+          setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+          LingSync.resolve(section);
+          retryTasksLoad();
         }
-      }).catch(function (err) {
-        notifyFailure(err, {
-          context: "任务保存失败",
-          key: "tasks-save",
-          retry: function () { scheduleSync(section); }
-        });
-        throw err;
-      });
+      } else notifyFailure(err, {context:"任务保存失败", key:"tasks-save",
+        retry:function () { scheduleSync(section); }});
+      throw err;
+    });
   }
+  function flushTasks() {
+    return Promise.all(ORDER.map(function (section) {
+      return LingSync.dirty(section,tasksCache[section]) ? saveTaskSection(section) : Promise.resolve();
+    }));
+  }
+  window.LingTasks = { flush:flushTasks, refresh:async function (all) {
+    await flushTasks();
+    await refreshAssistantViews();
+    if (all) { await loadTodos(); loadQuit(); }
+    document.dispatchEvent(new Event("ling:refresh"));
+  }};
+  window.addEventListener("beforeunload", function (ev) {
+    if (!ORDER.some(function (s) { return LingSync.dirty(s,tasksCache[s]); })) return;
+    ev.preventDefault(); ev.returnValue = "";
+  });
 
   function renderLevels(levels) {
     var template = document.getElementById("levelRow");
@@ -543,9 +564,11 @@
         var all = (data && data.tasks) || {};
         ORDER.forEach(function (s) {
           var list = Array.isArray(all[s]) ? all[s] : [];
+          if (LingSync.dirty(s,tasksCache[s])) return;
           tasksCache[s] = list.map(function (raw) {
             return backfillTaskDoneDates(norm(raw), s);
           });
+          LingSync.init(s,list,tasksCache[s]);
         });
         tasksLoadState.status = "ready";
         tasksLoadState.error = null;
@@ -1599,6 +1622,8 @@
       );
     }
     var elapsedMinutes = Math.max(1, Math.round(timerElapsed(tm) / 60));
+    var timedTask = tasksCache[tm.section].find(function (item) { return item.id === id; });
+    if (timedTask) timedTask.elapsedSeconds = (timedTask.elapsedSeconds || 0) + Math.max(1, Math.round(timerElapsed(tm)));
     advance(tm.section, id);
     stopTimer(id);
     showTimerFeedback(tm, elapsedMinutes);
@@ -6148,7 +6173,7 @@
   }
 
   function refreshAssistantViews() {
-    return loadTasks().then(function () {
+    return flushTasks().then(loadTasks).then(function () {
       updateNavCounts();
       if (ORDER.indexOf(current) >= 0) {
         renderSection(current);

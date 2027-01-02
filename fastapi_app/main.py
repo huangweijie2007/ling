@@ -21,7 +21,9 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import FileResponse, RedirectResponse, StreamingResponse
 from starlette.responses import Response as SResponse
 
-from .core.experience import award_progress, record_units
+from .core.experience import record_units
+from .core.progress import activity_rows
+from .core.task_store import save_task, task_version, previous_action, remember_action
 from .core.logic import (
     AI_SESSIONS_COLS,
     ASSISTANT_SYSTEM_PROMPT,
@@ -117,7 +119,7 @@ async def lifespan(_app):
     yield
 
 
-app = FastAPI(title="凌时 FastAPI", version="3.0.0", docs_url=None, redoc_url=None,
+app = FastAPI(title="凌时 FastAPI", version="3.0.1", docs_url=None, redoc_url=None,
               openapi_url=None, lifespan=lifespan)
 app.include_router(features_router)
 app.include_router(rewards_router)
@@ -398,20 +400,8 @@ async def api_account_checkins(request: Request):
     conn = connect()
     try:
         with conn.cursor() as cur:
-            if section in ("study", "exercise"):
-                cur.execute(
-                    "SELECT DISTINCT day FROM daily_progress "
-                    "WHERE user_id = %s AND section = %s AND day >= %s AND day < %s "
-                    "ORDER BY day",
-                    (uid, section, start, end),
-                )
-            else:
-                cur.execute(
-                    "SELECT DISTINCT day FROM daily_progress "
-                    "WHERE user_id = %s AND day >= %s AND day < %s ORDER BY day",
-                    (uid, start, end),
-                )
-            days = [int(row["day"].day) for row in cur.fetchall()]
+            days = sorted({r["day"].day for r in activity_rows(cur, uid, start, end)
+                           if section == "all" or section == r["section"]})
     except Exception as exc:  # noqa: BLE001
         _LOG.exception("[account:checkins] %s", exc)
         return fail(500, "读取打卡记录失败")
@@ -597,7 +587,7 @@ async def api_tasks_get(request: Request):
             )
             for row in cur.fetchall():
                 if row["section"] in data:
-                    data[row["section"]].append(task_json(row))
+                    data[row["section"]].append(dict(task_json(row), version=task_version(row)))
             cur.execute("SELECT task_id, day, kind, note, count_units, minutes FROM task_adjustments WHERE user_id = %s", (uid,))
             adjustments = {}
             for row in cur.fetchall():
@@ -712,100 +702,42 @@ async def api_tasks_put(section: str, request: Request):
 
     body = await validated_body(request, TasksPutIn, "任务数据格式不正确")
     raw_tasks = body["tasks"]
-    cleaned = []
-    seen = set()
-    raw_missing = {}
-    for raw in raw_tasks:
-        task = clean_task(raw)
-        if not task or task["id"] in seen:
-            continue
-        seen.add(task["id"])
-        # 记录原始请求里缺失的进度/扩展字段，稍后用旧行回填，避免旧客户端把它们覆盖成默认值
-        raw_missing[task["id"]] = set(
-            key for key in ("done", "doneDates", "lastDoneAt", "repeatRule", "steps",
-                            "firstStep", "durationFeedback")
-            if not isinstance(raw, dict) or key not in raw
-        )
-        cleaned.append(task)
-
+    versions = body.get("versions", {})
+    removed = set(body.get("removed", []))
+    op = body.get("operation")
+    tasks = [clean_task(raw) for raw in raw_tasks]
+    if any(t is None for t in tasks) or len({t["id"] for t in tasks} | removed) != len(tasks) + len(removed):
+        return fail(400, "请检查任务名称和重复项")
+    if not op:
+        return fail(409, "页面版本已过期，请刷新后重新提交")
     conn = connect()
-    stats = {}
     try:
         with conn.cursor() as cur:
-            cur.execute("SELECT id FROM users WHERE id = %s FOR UPDATE", (uid,))
-            cur.execute(
-                "SELECT id, done, done_dates, last_done_at, day_count, day_count_date, "
-                "repeat_rule, steps, first_step, duration_feedback FROM tasks "
-                "WHERE user_id = %s AND section = %s",
-                (uid, section),
-            )
-            old_rows = {row["id"]: row for row in cur.fetchall()}
-            for t in cleaned:
-                prev = old_rows.get(t["id"])
-                missing = raw_missing.get(t["id"]) or set()
-                if not prev or not missing:
-                    continue
-                if "done" in missing:
-                    t["done"] = int(prev["done"] or 0)
-                if "doneDates" in missing:
-                    t["done_dates"] = prev["done_dates"] or ""
-                if "lastDoneAt" in missing:
-                    t["last_done_at"] = int(prev["last_done_at"] or 0)
-                if "repeatRule" in missing:
-                    t["repeat_rule"] = prev["repeat_rule"] or ""
-                if "steps" in missing:
-                    t["steps"] = prev["steps"] or None
-                if "firstStep" in missing:
-                    t["first_step"] = prev.get("first_step") or ""
-                if "durationFeedback" in missing:
-                    t["duration_feedback"] = prev.get("duration_feedback") or None
-            cur.execute(
-                "DELETE FROM tasks WHERE user_id = %s AND section = %s",
-                (uid, section),
-            )
-            removed_ids = set(old_rows) - {t["id"] for t in cleaned}
-            for removed_id in removed_ids:
-                cur.execute("DELETE FROM task_adjustments WHERE user_id = %s AND task_id = %s", (uid, removed_id))
-            if cleaned:
-                cur.executemany(
-                    "INSERT INTO tasks (id, user_id, section, title, first_step, duration_feedback, url, days, minutes, unit, "
-                    "per_day, day_count, day_count_date, done_dates, mode, done, "
-                    "last_done_at, created_at, sort, start_date, end_date, repeat_rule, steps) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                    [
-                        (
-                            t["id"], uid, section, t["title"], t["first_step"], t["duration_feedback"], t["url"], t["days"], t["minutes"],
-                            t["unit"], t["per_day"], t["day_count"], t["day_count_date"],
-                            t["done_dates"], t["mode"], t["done"], t["last_done_at"], t["created_at"],
-                            t["sort"], t["start_date"], t["end_date"],
-                            t["repeat_rule"], t["steps"],
-                        )
-                        for t in cleaned
-                    ],
-                )
-            today = date.today()
-            for t in cleaned:
-                prev = old_rows.get(t["id"])
-                old_done = int(prev["done"]) if prev else 0
-                done_delta = t["done"] - old_done
-                quota_timed = (
-                    section == "study" and t["unit"] == "day" and t["per_day"] > 1
-                    and t["minutes"] > 0 and t["mode"] != "none"
-                )
-                if quota_timed:
-                    prev_count = 0
-                    if prev and prev["day_count_date"] == today:
-                        prev_count = int(prev["day_count"] or 0)
-                    new_count = int(t["day_count"] or 0) if t["day_count_date"] == today.isoformat() else 0
-                    sessions = max(0, new_count - prev_count)
-                    if sessions:
-                        record_daily_progress(cur, uid, section, {"minutes": t["minutes"]}, sessions)
-                    elif done_delta > 0:
-                        record_daily_progress(cur, uid, section, {"minutes": 0}, done_delta)
-                else:
-                    record_daily_progress(cur, uid, section, t, done_delta)
-            award_progress(cur, uid, section, old_rows, cleaned, today)
-            stats = progress_stats(cur, uid)
+            cur.execute("SELECT id FROM users WHERE id=%s FOR UPDATE", (uid,))
+            previous = previous_action(cur, uid, op, "edit-" + section)
+            if previous:
+                return ok(previous)
+            cur.execute("SELECT * FROM tasks WHERE user_id=%s AND section=%s FOR UPDATE", (uid, section))
+            old = {t["id"]: t for t in cur.fetchall()}
+            for key in {t["id"] for t in tasks} | removed:
+                actual = task_version(old[key]) if key in old else None
+                if versions.get(key) != actual or (key in removed and not actual):
+                    return fail(409, "其他页面已更新此任务。请核对最新内容后再保存")
+            for key in removed:
+                cur.execute("DELETE FROM task_adjustments WHERE user_id=%s AND task_id=%s", (uid,key))
+                cur.execute("DELETE FROM tasks WHERE user_id=%s AND section=%s AND id=%s", (uid,section,key))
+            updated = {}
+            for raw, t in zip(raw_tasks, tasks):
+                prev = old.get(t["id"])
+                if prev:
+                    for key, field in (("done", "done"), ("doneDates","done_dates"), ("lastDoneAt","last_done_at"),
+                                       ("repeatRule","repeat_rule"), ("steps","steps"), ("firstStep","first_step"),
+                                       ("durationFeedback","duration_feedback")):
+                        if key not in raw:
+                            t[field] = prev[field]
+                updated[t["id"]] = save_task(cur, uid, section, t, prev, raw.get("elapsedSeconds", 0))
+            result = {"ok": True, "versions": updated, "stats": progress_stats(cur, uid)}
+            remember_action(cur, uid, op, "edit-" + section, result)
         conn.commit()
     except pymysql.err.IntegrityError as exc:  # noqa: BLE001
         conn.rollback()
@@ -821,7 +753,7 @@ async def api_tasks_put(section: str, request: Request):
     finally:
         conn.close()
 
-    return ok({"ok": True, "tasks": cleaned, "stats": stats})
+    return ok(result)
 
 
 # ---------------- ②-c 待办（全部归属当前账号） ----------------

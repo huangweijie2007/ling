@@ -39,25 +39,44 @@
   function editor(kind, r) {
     r = r || {};
     var dlg = document.createElement("dialog"); dlg.className = "growth-dialog";
-    dlg.innerHTML = '<form><h2>' + (r.id ? "编辑" : "新增") + configs[kind].name + '</h2><div class="growth-fields">' +
+    var prompts = {
+      mistake: { title: "给错题起个名字", question: "记录题目内容，方便以后回顾", answer: "写下正确答案与解题过程", note: "记录出错原因和需要注意的地方" },
+      book: { title: "输入书名", author: "输入作者", total: "例如 300", read: "例如 50", note: "记录阅读感想或摘录" },
+      workout: { title: "例如深蹲、跑步", sets: "例如 3", reps: "例如 12", weight: "例如 20", minutes: "例如 30", distance: "例如 5", note: "记录训练感受或注意事项" }
+    };
+    dlg.setAttribute("aria-labelledby", "growthDialogTitle");
+    dlg.innerHTML = '<form><header class="growth-dialog-header"><div><span class="growth-dialog-kicker">成长记录</span><h2 id="growthDialogTitle">' +
+      (r.id ? "编辑" : "新增") + configs[kind].name + '</h2><p>' + configs[kind].desc +
+      '</p></div><button type="button" class="growth-dialog-close" data-close aria-label="关闭">×</button></header>' +
+      '<div class="growth-fields">' +
       configs[kind].fields.map(function (field) {
         var key = field[0], type = field[2], value = r[key] == null ? (type === "date" ? today() : "") : r[key];
-        var attrs = ' name="' + key + '"' + (field[3] ? ' required' : '');
+        var attrs = ' name="' + key + '"' + (field[3] ? ' required' : '') +
+          (prompts[kind][key] ? ' placeholder="' + f.esc(prompts[kind][key]) + '"' : '');
         var input = type === "textarea" ? '<textarea rows="3"' + attrs + '>' + f.esc(value) + '</textarea>' :
           type === "select" ? '<select' + attrs + '>' + Object.keys(modes).map(function (m) {
             return '<option value="' + m + '"' + (value === m ? ' selected' : '') + '>' + modes[m] + '</option>';
           }).join("") + '</select>' : '<input type="' + type + '"' + attrs +
             (type === "number" ? ' min="0" step="any"' : '') + ' value="' + f.esc(value) + '">';
-        return '<label>' + field[1] + input + '</label>';
-      }).join("") + '</div><div class="feature-actions"><button type="button" data-close>取消</button><button type="submit">保存</button></div></form>';
+        return '<label class="growth-field' + (type === "textarea" ? ' growth-field-wide' : '') + '"><span>' + field[1] +
+          (field[3] ? ' <em aria-label="必填">*</em>' : '') + '</span>' + input + '</label>';
+      }).join("") + '</div><p class="growth-dialog-error" role="alert" hidden></p>' +
+      '<footer class="growth-dialog-footer"><span>带 * 的项目为必填</span><div><button type="button" class="growth-dialog-cancel" data-close>取消</button>' +
+      '<button type="submit" class="growth-dialog-submit">保存记录</button></div></footer></form>';
     document.body.appendChild(dlg);
     dlg.addEventListener("close", function () { dlg.remove(); });
-    dlg.querySelector("[data-close]").onclick = function () { dlg.close(); };
+    dlg.querySelectorAll("[data-close]").forEach(function (button) {
+      button.onclick = function () { dlg.close(); };
+    });
     dlg.querySelector("form").onsubmit = async function (e) {
       e.preventDefault(); var body = Object.fromEntries(new FormData(e.target)); body.id = r.id || "";
       var submit = e.target.querySelector("[type=submit]"); submit.disabled = true;
       try { await f.api("records/" + kind + "/save", body); dlg.close(); await render(kind); f.status("已保存"); }
-      catch (err) { f.status(err.message); dlg.close(); }
+      catch (err) {
+        var error = dlg.querySelector(".growth-dialog-error");
+        error.textContent = err.message || "保存失败，请稍后重试";
+        error.hidden = false;
+      }
       finally { submit.disabled = false; }
     };
     dlg.showModal();

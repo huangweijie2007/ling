@@ -9,8 +9,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
   <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Noto+Serif+SC:wght@600&text=%E5%87%8C%E6%97%B6&display=swap" rel="stylesheet" /></noscript>
-  <link rel="stylesheet" href="style.css?v=2.3.0-ui8" />
-  <link rel="stylesheet" href="features.css?v=3.0.0" />
+  <link rel="stylesheet" href="style.css?v=3.0.1" />
+  <link rel="stylesheet" href="features.css?v=3.0.1" />
 </head>
 <body data-section="study">
   <div class="atmosphere" aria-hidden="true">
@@ -640,6 +640,12 @@
               </div>
             </div>
             <p class="auth-error" id="avatarError" role="alert" hidden></p>
+            <div class="account-reward-nav" aria-label="账号奖励">
+              <button type="button" data-account-reward="achievements" aria-expanded="false">成就</button>
+              <button type="button" data-account-reward="shop" aria-expanded="false">商店</button>
+            </div>
+            <div id="accountRewardContent" class="account-reward-content" hidden></div>
+            <p id="accountRewardStatus" class="feature-status" role="status" aria-live="polite"></p>
 
             <div class="inline-status" id="accountStatsStatus" role="status" aria-live="polite" hidden></div>
 
@@ -1294,13 +1300,14 @@
     <button class="app-notice-close" id="appNoticeClose" type="button" aria-label="关闭提示">×</button>
   </div>
 
-  <script src="auth.js?v=2.3.0"></script>
-  <script src="border-effects.js?v=2.3.0"></script>
-  <script src="app.js?v=3.0.0"></script>
-  <script src="features.js?v=3.0.0"></script>
-  <script src="features-plan.js?v=2.5.0"></script>
-  <script src="features-rewards.js?v=2.6.0"></script>
-  <script src="features-records.js?v=2.7.0"></script>
-  <script src="features-coach.js?v=3.0.0"></script>
+  <script src="auth.js?v=3.0.1"></script>
+  <script src="border-effects.js?v=3.0.1"></script>
+  <script src="task-sync.js?v=3.0.1"></script>
+  <script src="app.js?v=3.0.1"></script>
+  <script src="features.js?v=3.0.1"></script>
+  <script src="features-plan.js?v=3.0.1"></script>
+  <script src="features-rewards.js?v=3.0.1"></script>
+  <script src="features-records.js?v=3.0.1"></script>
+  <script src="features-coach.js?v=3.0.1"></script>
 </body>
 </html>
